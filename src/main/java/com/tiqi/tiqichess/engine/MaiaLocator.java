@@ -121,13 +121,10 @@ public final class MaiaLocator {
     }
 
     private static List<Path> candidateSearchDirs() {
-        Path cwd = Path.of("").toAbsolutePath().normalize();
         List<Path> dirs = new ArrayList<>();
-        dirs.add(cwd.resolve("engines").resolve("lc0"));
-        dirs.add(cwd.resolve("engines"));
-        if (cwd.getParent() != null) {
-            dirs.add(cwd.getParent().resolve("engines").resolve("lc0"));
-            dirs.add(cwd.getParent().resolve("engines"));
+        for (Path base : StockfishLocator.candidateBaseDirs()) {
+            dirs.add(base.resolve("engines").resolve("lc0"));
+            dirs.add(base.resolve("engines"));
         }
         return dirs;
     }

@@ -1,5 +1,0 @@
-target/
-.idea/
-*.iml
-engines/*.exe
-src/main/resources/db.properties

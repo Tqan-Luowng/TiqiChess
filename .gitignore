@@ -1,19 +1,37 @@
+### Maven / Build Outputs ###
 target/
+build/
+dist/
+backups/
+*.zip
+*.log
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
-.kotlin
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### Local Engines & Large Neural Weights ###
+engines/*.exe
+engines/**/*.exe
+engines/**/*.pb.gz
+engines/**/*.onnx
+
+### Local Secrets & Environment Config ###
+src/main/resources/db.properties
+.env
+.env.*
+*.local.properties
 
 ### IntelliJ IDEA ###
-.idea/modules.xml
-.idea/jarRepositories.xml
-.idea/compiler.xml
-.idea/libraries/
+.idea/
 *.iws
 *.iml
 *.ipr
+out/
 
-### Eclipse ###
+### Eclipse / NetBeans / VS Code / Kotlin ###
+.kotlin
 .apt_generated
 .classpath
 .factorypath
@@ -21,19 +39,13 @@ target/
 .settings
 .springBeans
 .sts4-cache
-
-### NetBeans ###
 /nbproject/private/
 /nbbuild/
-/dist/
 /nbdist/
 /.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
 .vscode/
 
-### Mac OS ###
+### OS Junk ###
 .DS_Store
+Thumbs.db
+desktop.ini

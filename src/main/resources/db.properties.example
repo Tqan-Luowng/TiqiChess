@@ -1,0 +1,4 @@
+# Sao chép file này thành db.properties và điền thông tin SQL Server cục bộ của bạn
+db.url=jdbc:sqlserver://localhost:1433;databaseName=Chess;encrypt=true;trustServerCertificate=true
+db.user=YOUR_DB_USER
+db.password=YOUR_DB_PASSWORD
