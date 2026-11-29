@@ -103,10 +103,15 @@ public final class SplashTitleScreen extends BorderPane {
         Label wordmark = new Label("TiqiChess");
         wordmark.getStyleClass().add("hero-wordmark");
 
-        HBox titleHeader = new HBox(14,
-                GameIcons.of(GameIcons.Name.CROWN, 36, "#d49b38"),
-                wordmark
-        );
+        ImageView brandLogo = new ImageView(new Image(
+                SplashTitleScreen.class.getResource("/com/tiqi/tiqichess/icons/app-logo.png").toExternalForm()
+        ));
+        brandLogo.setFitWidth(52);
+        brandLogo.setFitHeight(52);
+        brandLogo.setPreserveRatio(true);
+        brandLogo.setSmooth(true);
+
+        HBox titleHeader = new HBox(14, brandLogo, wordmark);
         titleHeader.setAlignment(Pos.CENTER_LEFT);
 
         Label lead = new Label("Đấu cờ vua với 2 chế độ Bot (Stockfish Cổ điển & Bot Nâng cấp MultiPV / Maia), rèn tư duy thế trận trực tiếp cùng Gia sư AI Gemini và lưu trữ biên bản qua SQL Server.");

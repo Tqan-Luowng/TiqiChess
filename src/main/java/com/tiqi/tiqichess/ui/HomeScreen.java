@@ -122,7 +122,15 @@ public final class HomeScreen extends BorderPane {
 
     private void buildUi() {
         // ---- 1. Thanh HUD trên cùng (tối giản, không emoji) ----
-        HBox brandBox = new HBox(8, GameIcons.of(GameIcons.Name.CROWN, 20, "#d49b38"), new Label("TiqiChess"));
+        ImageView brandLogo = new ImageView(new javafx.scene.image.Image(
+                HomeScreen.class.getResource("/com/tiqi/tiqichess/icons/app-logo.png").toExternalForm()
+        ));
+        brandLogo.setFitWidth(28);
+        brandLogo.setFitHeight(28);
+        brandLogo.setPreserveRatio(true);
+        brandLogo.setSmooth(true);
+
+        HBox brandBox = new HBox(9, brandLogo, new Label("TiqiChess"));
         brandBox.setAlignment(Pos.CENTER_LEFT);
         brandBox.getChildren().get(1).getStyleClass().add("brand-mark-text");
 

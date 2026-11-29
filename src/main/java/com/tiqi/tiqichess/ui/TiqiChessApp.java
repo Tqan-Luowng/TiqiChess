@@ -14,6 +14,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
+import javafx.scene.image.Image;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -100,6 +101,10 @@ public class TiqiChessApp extends Application {
         });
 
         stage.setTitle("TiqiChess – Tactical Pixel Chess");
+        URL logoUrl = TiqiChessApp.class.getResource("/com/tiqi/tiqichess/icons/app-logo.png");
+        if (logoUrl != null) {
+            stage.getIcons().add(new Image(logoUrl.toExternalForm()));
+        }
         stage.setMinWidth(1120);
         stage.setMinHeight(700);
         stage.setScene(scene);
