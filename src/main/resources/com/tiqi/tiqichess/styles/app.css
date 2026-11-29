@@ -1,0 +1,927 @@
+/* ============================================================================
+   TiqiChess — "Grandmaster Salon" Design System
+   Visual World: Obsidian Walnut (#12110F / #1A1815), Warm Ivory (#F3EFE6),
+   Burnished Brass CTA (#D49B38), Tournament Emerald (#228B5B), Crimson (#B83838).
+   Typography (100% bundled Vietnamese-complete static TTFs):
+     - UI / Body:   Be Vietnam Pro
+     - Editorial:   Source Serif 4
+     - Notation:    JetBrains Mono
+   Discipline: Flat tone steps, 1px warm-ivory hairlines, zero neon/gradients,
+   zero heavy colored border-left bars, custom slim scrollbars & WCAG AA contrast.
+   ============================================================================ */
+
+.root {
+    -fx-base: #12110f;
+    -fx-background: #12110f;
+    -fx-control-inner-background: #141210;
+    -fx-control-inner-background-alt: #141210;
+    -fx-accent: #d49b38;
+    -fx-focus-color: #d49b38;
+    -fx-faint-focus-color: rgba(212, 155, 56, 0.22);
+    -fx-font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
+    -fx-font-size: 13.5px;
+    -fx-text-fill: #f3efe6;
+}
+
+.label {
+    -fx-text-fill: #f3efe6;
+}
+
+/* ---- Top HUD Bar ---- */
+.hud-bar {
+    -fx-background-color: #161411;
+    -fx-border-color: transparent transparent rgba(243, 239, 230, 0.09) transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 11 26 11 26;
+}
+
+.brand-mark-text {
+    -fx-font-family: "Source Serif 4", "Be Vietnam Pro", serif;
+    -fx-font-size: 19px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+/* ---- Display & Editorial Typography ---- */
+.hero-wordmark {
+    -fx-font-family: "Source Serif 4", "Be Vietnam Pro", serif;
+    -fx-font-size: 56px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.hero-lead {
+    -fx-font-family: "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 15px;
+    -fx-line-spacing: 3px;
+    -fx-text-fill: #c8c0b2;
+}
+
+.section-heading {
+    -fx-font-family: "Source Serif 4", "Be Vietnam Pro", serif;
+    -fx-font-size: 23px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.match-banner-title {
+    -fx-font-family: "Source Serif 4", "Be Vietnam Pro", serif;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.panel-heading {
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 14.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.field-label {
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 13px;
+    -fx-text-fill: #c8c0b2;
+}
+
+.muted-text {
+    -fx-text-fill: #9b9384;
+    -fx-font-size: 12.5px;
+}
+
+.body-text {
+    -fx-text-fill: #e7e1d5;
+    -fx-font-size: 13px;
+}
+
+.notation-mono {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 13px;
+}
+
+.elo-tag {
+    -fx-font-family: "JetBrains Mono Medium", "JetBrains Mono", monospace;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #e8be6c;
+    -fx-background-color: #241e14;
+    -fx-border-color: rgba(212, 155, 56, 0.34);
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 2 7 2 7;
+}
+
+.move-san-lbl {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.player-name-lbl {
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.material-adv-lbl {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #7ee2ae;
+}
+
+.turn-status-lbl {
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.gameover-title {
+    -fx-font-family: "Source Serif 4", "Be Vietnam Pro", serif;
+    -fx-font-size: 19px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #e8be6c;
+}
+
+.gameover-card {
+    -fx-background-color: #1c1813;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(212, 155, 56, 0.55);
+    -fx-border-width: 1.5;
+    -fx-border-radius: 8;
+    -fx-padding: 14;
+}
+
+/* ---- Flat Surfaces & Board Frame (Tone Steps + 1px Hairlines) ---- */
+.surface-panel {
+    -fx-background-color: #1a1815;
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(243, 239, 230, 0.09);
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-padding: 16;
+}
+
+.surface-inset {
+    -fx-background-color: #141210;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(243, 239, 230, 0.07);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 12;
+}
+
+.board-frame {
+    -fx-background-color: #14120f;
+    -fx-padding: 8;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(212, 155, 56, 0.28);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+}
+
+.dialog-surface {
+    -fx-background-color: #161411;
+    -fx-border-color: rgba(212, 155, 56, 0.45);
+    -fx-border-width: 1;
+}
+
+.promotion-choice-btn {
+    -fx-background-color: #211e1a;
+    -fx-border-color: rgba(243, 239, 230, 0.14);
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 10 14 10 14;
+    -fx-cursor: hand;
+}
+
+.promotion-choice-btn:hover {
+    -fx-background-color: #2b2620;
+    -fx-border-color: #d49b38;
+}
+
+/* ---- Primary Brass CTA, Tournament Emerald & Neutral Controls ---- */
+.btn-cta {
+    -fx-background-color: #d49b38;
+    -fx-text-fill: #12110f;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6;
+    -fx-border-color: #e2ae4e;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 10 20 10 20;
+    -fx-cursor: hand;
+}
+
+.btn-cta:hover {
+    -fx-background-color: #e2ae4e;
+    -fx-border-color: #efd08d;
+}
+
+.btn-cta:disabled {
+    -fx-opacity: 0.45;
+}
+
+.btn-primary {
+    -fx-background-color: #1e7e52;
+    -fx-text-fill: #f3efe6;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6;
+    -fx-border-color: #2c9b68;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 8 16 8 16;
+    -fx-cursor: hand;
+}
+
+.btn-primary:hover {
+    -fx-background-color: #259260;
+}
+
+.btn-primary:disabled {
+    -fx-opacity: 0.45;
+}
+
+.btn-secondary {
+    -fx-background-color: #221f1b;
+    -fx-text-fill: #e7e1d5;
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-radius: 6;
+    -fx-border-color: rgba(243, 239, 230, 0.12);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 8 14 8 14;
+    -fx-cursor: hand;
+}
+
+.btn-secondary:hover {
+    -fx-background-color: #2c2822;
+    -fx-border-color: rgba(243, 239, 230, 0.24);
+    -fx-text-fill: #f3efe6;
+}
+
+.btn-secondary:disabled {
+    -fx-opacity: 0.42;
+}
+
+.btn-compact {
+    -fx-font-size: 12px;
+    -fx-padding: 7 10 7 10;
+}
+
+.btn-menu {
+    -fx-background-color: #201d19;
+    -fx-text-fill: #e7e1d5;
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 13.5px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(243, 239, 230, 0.08);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 11 14 11 14;
+    -fx-cursor: hand;
+}
+
+.btn-menu:hover {
+    -fx-background-color: #292520;
+    -fx-border-color: rgba(212, 155, 56, 0.42);
+    -fx-text-fill: #f3efe6;
+}
+
+.btn-danger {
+    -fx-background-color: #2c1717;
+    -fx-text-fill: #fca5a5;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6;
+    -fx-border-color: rgba(201, 64, 64, 0.55);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 8 14 8 14;
+    -fx-cursor: hand;
+}
+
+.btn-danger:hover {
+    -fx-background-color: #b83838;
+    -fx-border-color: #d65555;
+    -fx-text-fill: #f3efe6;
+}
+
+.btn-danger:disabled {
+    -fx-opacity: 0.42;
+}
+
+/* ---- Bot Character Cards ---- */
+.bot-card {
+    -fx-background-color: #201d19;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(243, 239, 230, 0.09);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 12 13 12 13;
+    -fx-cursor: hand;
+}
+
+.bot-card:hover {
+    -fx-background-color: #28241e;
+    -fx-border-color: rgba(243, 239, 230, 0.22);
+}
+
+.bot-card-maia {
+    -fx-background-color: #1c1922;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(183, 162, 247, 0.26);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 12 15 12 15;
+    -fx-cursor: hand;
+}
+
+.bot-card-maia:hover {
+    -fx-background-color: #24202d;
+    -fx-border-color: rgba(183, 162, 247, 0.52);
+}
+
+.bot-card-selected {
+    -fx-background-color: #262016;
+    -fx-border-color: #d49b38;
+    -fx-border-width: 1.5;
+}
+
+.bot-card-selected:hover {
+    -fx-background-color: #2c2519;
+    -fx-border-color: #e2ae4e;
+}
+
+.bot-card-name {
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.bot-card-desc {
+    -fx-text-fill: #a79e8f;
+    -fx-font-size: 12px;
+}
+
+/* ---- Segmented Controls & Tabs ---- */
+.segment-track {
+    -fx-background-color: #141210;
+    -fx-background-radius: 7;
+    -fx-border-color: rgba(243, 239, 230, 0.09);
+    -fx-border-width: 1;
+    -fx-border-radius: 7;
+    -fx-padding: 3;
+}
+
+.segment-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #9b9384;
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 12.5px;
+    -fx-background-radius: 5;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-padding: 6 12 6 12;
+    -fx-cursor: hand;
+}
+
+.segment-btn:hover {
+    -fx-text-fill: #e7e1d5;
+}
+
+.segment-btn-active {
+    -fx-background-color: #2a251e;
+    -fx-text-fill: #f3efe6;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-weight: bold;
+    -fx-border-color: rgba(212, 155, 56, 0.55);
+}
+
+/* ---- KPI Strip (One Shared Container Divided by 1px Warm Hairlines) ---- */
+.kpi-strip {
+    -fx-background-color: #1a1815;
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(243, 239, 230, 0.09);
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+}
+
+.kpi-cell {
+    -fx-padding: 15 18 15 18;
+    -fx-border-color: transparent rgba(243, 239, 230, 0.08) transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.kpi-cell-last {
+    -fx-padding: 15 18 15 18;
+}
+
+.kpi-lead-value {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 27px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f3efe6;
+}
+
+.kpi-value {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #e7e1d5;
+}
+
+.insight-panel {
+    -fx-background-color: #171d18;
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(126, 226, 174, 0.24);
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-padding: 14 16 14 16;
+}
+
+.insight-item {
+    -fx-text-fill: #e7e1d5;
+    -fx-font-size: 13px;
+}
+
+/* ---- Form Inputs & Dropdowns ---- */
+.combo-box, .text-field, .password-field {
+    -fx-background-color: #141210;
+    -fx-text-fill: #f3efe6;
+    -fx-prompt-text-fill: #7d7567;
+    -fx-border-color: rgba(243, 239, 230, 0.14);
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 7 11 7 11;
+}
+
+.combo-box:focused, .text-field:focused, .password-field:focused {
+    -fx-border-color: #d49b38;
+}
+
+.combo-box .list-cell {
+    -fx-background-color: #161411;
+    -fx-text-fill: #f3efe6;
+    -fx-padding: 6 10 6 10;
+}
+
+.combo-box-popup .list-view {
+    -fx-background-color: #161411;
+    -fx-border-color: rgba(243, 239, 230, 0.16);
+}
+
+.combo-box-popup .list-cell:hover {
+    -fx-background-color: #26221c;
+}
+
+.combo-box-popup .list-cell:selected {
+    -fx-background-color: rgba(212, 155, 56, 0.22);
+    -fx-text-fill: #f3efe6;
+}
+
+.check-box {
+    -fx-text-fill: #d7d0c4;
+}
+
+.check-box .box {
+    -fx-background-color: #141210;
+    -fx-border-color: rgba(243, 239, 230, 0.24);
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+
+.check-box:selected .box {
+    -fx-background-color: #1e7e52;
+    -fx-border-color: #2c9b68;
+}
+
+.check-box:selected .mark {
+    -fx-background-color: #f3efe6;
+}
+
+.tooltip {
+    -fx-background-color: #24201b;
+    -fx-text-fill: #f3efe6;
+    -fx-border-color: rgba(243, 239, 230, 0.18);
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-font-family: "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 12px;
+    -fx-padding: 6 10 6 10;
+}
+
+/* ---- Status Chips & Banners ---- */
+.status-chip {
+    -fx-background-color: #201d19;
+    -fx-text-fill: #d7d0c4;
+    -fx-border-color: rgba(243, 239, 230, 0.12);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 4 10 4 10;
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 12px;
+}
+
+.status-chip:hover {
+    -fx-background-color: #28241e;
+    -fx-border-color: rgba(243, 239, 230, 0.22);
+}
+
+.status-chip-ok {
+    -fx-background-color: #13221a;
+    -fx-text-fill: #8de4b5;
+    -fx-border-color: rgba(44, 155, 104, 0.42);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 4 10 4 10;
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 12px;
+}
+
+.status-chip-warn {
+    -fx-background-color: #281616;
+    -fx-text-fill: #fca5a5;
+    -fx-border-color: rgba(201, 64, 64, 0.45);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 4 10 4 10;
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 12px;
+}
+
+.banner-warn {
+    -fx-background-color: #251b10;
+    -fx-border-color: rgba(212, 155, 56, 0.42);
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 8 26 8 26;
+}
+
+.banner-warn-text {
+    -fx-text-fill: #f0d08a;
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 12.5px;
+}
+
+/* ---- Tables, Lists, Charts & Custom Scrollbars (Clean Rules, No Zebra Striping) ---- */
+.table-view, .list-view {
+    -fx-background-color: #141210;
+    -fx-border-color: rgba(243, 239, 230, 0.09);
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #1a1815;
+    -fx-border-color: transparent transparent rgba(243, 239, 230, 0.09) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.table-view .column-header, .table-view .filler {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #9b9384;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 12px;
+    -fx-padding: 6 8 6 8;
+}
+
+.table-row-cell, .list-cell {
+    -fx-background-color: #141210;
+    -fx-text-fill: #e7e1d5;
+    -fx-border-color: transparent transparent rgba(243, 239, 230, 0.05) transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 4 6 4 6;
+}
+
+.table-row-cell:hover, .list-cell:hover {
+    -fx-background-color: #1e1b17;
+}
+
+.table-row-cell:selected, .list-cell:selected {
+    -fx-background-color: rgba(212, 155, 56, 0.18);
+    -fx-text-fill: #f3efe6;
+}
+
+.table-row-cell:empty, .list-cell:empty {
+    -fx-background-color: #141210;
+    -fx-border-color: transparent;
+}
+
+.table-view .placeholder .label, .list-view .placeholder .label {
+    -fx-font-family: "Be Vietnam Pro", sans-serif;
+    -fx-text-fill: #9b9384;
+    -fx-font-size: 13px;
+}
+
+.outcome-win {
+    -fx-text-fill: #7ee2ae;
+    -fx-font-weight: bold;
+}
+
+.outcome-loss {
+    -fx-text-fill: #f58a8a;
+    -fx-font-weight: bold;
+}
+
+.outcome-draw {
+    -fx-text-fill: #c8c0b2;
+    -fx-font-weight: bold;
+}
+
+.outcome-abandoned {
+    -fx-text-fill: #e8be6c;
+}
+
+.scroll-pane {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: transparent;
+}
+
+.scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar:vertical, .scroll-bar:horizontal {
+    -fx-background-color: transparent;
+    -fx-padding: 2;
+}
+
+.scroll-bar .track {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: rgba(243, 239, 230, 0.16);
+    -fx-background-radius: 6;
+}
+
+.scroll-bar .thumb:hover {
+    -fx-background-color: rgba(243, 239, 230, 0.30);
+}
+
+.scroll-bar .increment-button, .scroll-bar .decrement-button {
+    -fx-padding: 0;
+    -fx-pref-width: 0;
+    -fx-pref-height: 0;
+    -fx-opacity: 0;
+}
+
+.chart {
+    -fx-padding: 10;
+}
+
+.chart-plot-background {
+    -fx-background-color: #141210;
+}
+
+.chart-vertical-grid-lines {
+    -fx-stroke: transparent;
+}
+
+.chart-horizontal-grid-lines {
+    -fx-stroke: rgba(243, 239, 230, 0.07);
+}
+
+.axis {
+    -fx-tick-label-fill: #9b9384;
+}
+
+.axis-label {
+    -fx-text-fill: #c8c0b2;
+}
+
+.chart-title {
+    -fx-text-fill: #f3efe6;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 14px;
+}
+
+.chart-legend {
+    -fx-background-color: transparent;
+}
+
+.chart-legend-item {
+    -fx-text-fill: #c8c0b2;
+}
+
+.default-color0.chart-bar { -fx-bar-fill: #24925f; }
+.default-color1.chart-bar { -fx-bar-fill: #8f887b; }
+.default-color2.chart-bar { -fx-bar-fill: #c44a4a; }
+
+.progress-bar .track {
+    -fx-background-color: #24201b;
+    -fx-background-radius: 4;
+}
+
+.progress-bar .bar {
+    -fx-background-color: #d49b38;
+    -fx-background-radius: 4;
+}
+
+/* ---- AI Chess Coach Structured Lesson Cards (1px Subtle Semantic Borders, No Heavy Left Bars) ---- */
+.coach-move-pill {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+    -fx-background-color: #13221a;
+    -fx-text-fill: #8de4b5;
+    -fx-border-color: rgba(44, 155, 104, 0.55);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 4 10 4 10;
+}
+
+.coach-card-section {
+    -fx-background-color: #151310;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(243, 239, 230, 0.08);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 10 12 10 12;
+}
+
+.coach-section-gained {
+    -fx-background-color: #131c17;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(126, 226, 174, 0.24);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 10 12 10 12;
+}
+
+.coach-section-vacated {
+    -fx-background-color: #1d1811;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(232, 190, 108, 0.26);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 10 12 10 12;
+}
+
+.coach-section-plan {
+    -fx-background-color: #131a21;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(121, 184, 230, 0.26);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 10 12 10 12;
+}
+
+.coach-section-counter {
+    -fx-background-color: #1f1416;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(245, 138, 138, 0.28);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 10 12 10 12;
+}
+
+.coach-section-opening {
+    -fx-background-color: #191622;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(196, 176, 250, 0.26);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 10 12 10 12;
+}
+
+.coach-warn-box {
+    -fx-background-color: #241b10;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(212, 155, 56, 0.45);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 10 12 10 12;
+}
+
+.coach-plan-badge {
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 11px;
+    -fx-background-color: #241e14;
+    -fx-text-fill: #e8be6c;
+    -fx-border-color: rgba(212, 155, 56, 0.38);
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 2 8 2 8;
+}
+
+.coach-headline {
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-text-fill: #f3efe6;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+}
+
+.coach-body {
+    -fx-text-fill: #dfd8cb;
+    -fx-font-size: 12.8px;
+}
+
+.live-verdict-strip {
+    -fx-background-color: #151310;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(243, 239, 230, 0.09);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 7 10 7 10;
+}
+
+.btn-coach-active {
+    -fx-background-color: #13221a;
+    -fx-text-fill: #8de4b5;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6;
+    -fx-border-color: #2c9b68;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 6;
+    -fx-padding: 9 14 9 14;
+    -fx-cursor: hand;
+}
+
+.btn-coach-active:hover {
+    -fx-background-color: #182e22;
+    -fx-border-color: #54c98e;
+    -fx-text-fill: #baf2d4;
+}
+
+.coach-updating-banner {
+    -fx-background-color: #141c24;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(121, 184, 230, 0.42);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 8 10 8 10;
+}
+
+.persona-style-tag {
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 10.5px;
+    -fx-background-color: #172028;
+    -fx-text-fill: #8ec5eb;
+    -fx-border-color: rgba(121, 184, 230, 0.30);
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 2 7 2 7;
+}
+
+.persona-maia-tag {
+    -fx-font-family: "Be Vietnam Pro Medium", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 10.5px;
+    -fx-background-color: #211a2e;
+    -fx-text-fill: #c9b8fb;
+    -fx-border-color: rgba(196, 176, 250, 0.36);
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 2 7 2 7;
+}
+
+.bot-speech-bubble {
+    -fx-background-color: #1d1a15;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(212, 155, 56, 0.32);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 8 11 8 11;
+}
+
+.bot-speech-speaker {
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 11.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #e8be6c;
+}
+
+.bot-speech-line {
+    -fx-font-family: "Be Vietnam Pro", sans-serif;
+    -fx-font-style: italic;
+    -fx-font-size: 12.5px;
+    -fx-text-fill: #e2dcd0;
+}

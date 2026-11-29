@@ -1,0 +1,1392 @@
+package com.tiqi.tiqichess.ui;
+
+import com.tiqi.tiqichess.analysis.LiveMoveEvaluator;
+import com.tiqi.tiqichess.analysis.MoveClassification;
+import com.tiqi.tiqichess.analysis.OpeningBook;
+import com.tiqi.tiqichess.app.AppSettings;
+import com.tiqi.tiqichess.app.GameService;
+import com.tiqi.tiqichess.coach.CoachAdvice;
+import com.tiqi.tiqichess.core.Color;
+import com.tiqi.tiqichess.core.Fen;
+import com.tiqi.tiqichess.core.Game;
+import com.tiqi.tiqichess.core.Move;
+import com.tiqi.tiqichess.core.Piece;
+import com.tiqi.tiqichess.core.PieceType;
+import com.tiqi.tiqichess.core.PlayedMove;
+import com.tiqi.tiqichess.core.Square;
+import com.tiqi.tiqichess.engine.BotLevel;
+import javafx.application.Platform;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+/**
+ * Màn hình Trận đấu (In-Game Arena HUD V2):
+ * <ul>
+ *   <li>Kết nối âm thanh xúc giác {@code SoundEffects} vào {@link BoardView} cho thao tác chọn/kéo/đặt/ăn quân.</li>
+ *   <li>Đánh giá nước đi tức thì ngay sau khi người chơi vừa đi chuẩn Chess.com (huy hiệu nảy trên bàn cờ + thanh nhận xét).</li>
+ *   <li>Đọc Khai cuộc trực tiếp ({@code Tab Khai cuộc}): cho biết đang dùng khai cuộc nào, triển khai tiếp ra sao và cách đổi hướng khai cuộc.</li>
+ *   <li>Gia sư Chiến lược AI ({@code Tab Gia sư AI}): vạch kế hoạch Tấn công/Phòng thủ/Giăng bẫy kèm nhánh đối phó nếu đối thủ chặn hoặc phản công.</li>
+ * </ul>
+ */
+public final class MatchScreen extends BorderPane {
+
+    public record MovePairRow(int moveNumber, String whiteSan, String blackSan) {
+    }
+
+    private enum RightTab {
+        MOVES,
+        OPENING,
+        COACH
+    }
+
+    private final GameService gameService;
+    private final AppSettings settings;
+    private final Consumer<GameService.MatchSession> onOpenReview;
+    private final Runnable onBackHome;
+    private final Runnable onOpenOptions;
+    private final Runnable onStatusRefresh;
+
+    private final BoardView boardView;
+    private PieceSpriteSet spriteSet;
+
+    private final Label matchBannerLbl = new Label("Đấu trường TiqiChess");
+    private final Label liveOpeningChip = new Label();
+    private final Button soundToggleBtn = new Button();
+
+    private final ImageView topAvatarView = new ImageView();
+    private final Label topPlayerNameLbl = new Label("Đối thủ");
+    private final Label topMaterialLbl = new Label("");
+    private final HBox topCapturedBox = new HBox(2);
+
+    private final ImageView bottomAvatarView = new ImageView();
+    private final Label bottomPlayerNameLbl = new Label("Bạn");
+    private final Label bottomMaterialLbl = new Label("");
+    private final HBox bottomCapturedBox = new HBox(2);
+
+    private final Label turnStatusLbl = new Label("Sẵn sàng xuất trận");
+    private final ProgressIndicator thinkingSpinner = new ProgressIndicator();
+
+    // Thanh đánh giá nước vừa đi kiểu Chess.com
+    private final HBox liveVerdictStrip = new HBox(8);
+    private final Label liveVerdictBadgeLbl = new Label();
+    private final Label liveVerdictTextLbl = new Label();
+
+    private final Button askCoachBtn = new Button("Bật Gia sư AI (Hướng dẫn liên tục)");
+    private final Button movesTabBtn = new Button("Biên bản");
+    private final Button openingTabBtn = new Button("Khai cuộc");
+    private final Button coachTabBtn = new Button("Gia sư AI");
+    private RightTab activeTab = RightTab.MOVES;
+
+    private final ObservableList<MovePairRow> moveRows = FXCollections.observableArrayList();
+    private final TableView<MovePairRow> moveTable = new TableView<>(moveRows);
+
+    private final ScrollPane openingScrollPane = new ScrollPane();
+    private final VBox openingContentBox = new VBox(UiMetrics.GAP_SM);
+
+    private final ScrollPane coachScrollPane = new ScrollPane();
+    private final VBox coachContentBox = new VBox(UiMetrics.GAP_SM);
+    private final CoachRequestGate coachRequestGate = new CoachRequestGate();
+    private CoachAdvice activeAdvice = null;
+    private boolean overlayVisible = true;
+    private boolean coachWasActiveBeforeGameOver = false;
+
+    private boolean stillInOpeningTheory = true;
+    private MoveClassification lastOpponentMoveClass = null;
+
+    private final Button undoBtn = new Button("Lùi bước");
+    private final Button flipBtn = new Button("Xoay bàn");
+    private final Button offerDrawBtn = new Button("Xin hòa");
+    private final Button resignBtn = new Button("Xin thua");
+
+    private final VBox gameOverCard = new VBox(UiMetrics.GAP_SM);
+    private final Label gameOverTitleLbl = new Label();
+    private final Label gameOverDetailLbl = new Label();
+    private final Button replayMovesBtn = new Button("Xem lại biên bản");
+    private final Button rematchBtn = new Button("Đấu lại");
+    private final Button returnHomeOverBtn = new Button("Về Home");
+
+    private boolean botThinking = false;
+    private BotLevel lastBotLevel = BotLevel.defaults().get(2);
+    private Color lastPlayerColor = Color.WHITE;
+    private boolean lastDevTwoPlayer = false;
+
+    public MatchScreen(
+            GameService gameService,
+            AppSettings settings,
+            Consumer<GameService.MatchSession> onOpenReview,
+            Runnable onBackHome,
+            Runnable onOpenOptions,
+            Runnable onStatusRefresh
+    ) {
+        this.gameService = gameService;
+        this.settings = settings;
+        this.onOpenReview = onOpenReview;
+        this.onBackHome = onBackHome;
+        this.onOpenOptions = onOpenOptions;
+        this.onStatusRefresh = onStatusRefresh;
+        this.boardView = new BoardView(settings);
+        this.boardView.setSoundEffects(gameService.getSoundEffects());
+        this.spriteSet = new PieceSpriteSet(settings.getSpriteSetId());
+
+        buildUi();
+        applyVisualPreferences();
+    }
+
+    private void buildUi() {
+        Button backHomeBtn = new Button("Về Home");
+        backHomeBtn.getStyleClass().add("btn-secondary");
+        backHomeBtn.setGraphic(GameIcons.of(GameIcons.Name.ARROW_LEFT, 15, "#c8c0b2"));
+        backHomeBtn.setGraphicTextGap(6);
+        TactileMotion.installButtonPhysics(backHomeBtn, settings);
+        backHomeBtn.setOnAction(e -> {
+            if (confirmAbandonActiveRankedGame() && onBackHome != null) {
+                onBackHome.run();
+            }
+        });
+
+        matchBannerLbl.getStyleClass().add("match-banner-title");
+
+        liveOpeningChip.getStyleClass().add("elo-tag");
+        liveOpeningChip.setGraphic(GameIcons.of(GameIcons.Name.BOOK, 13, "#d49b38"));
+        liveOpeningChip.setGraphicTextGap(5);
+        liveOpeningChip.setStyle("-fx-cursor: hand;");
+        liveOpeningChip.setTooltip(new Tooltip("Bấm để mở hướng dẫn triển khai & đổi hướng Khai cuộc"));
+        liveOpeningChip.setOnMouseClicked(e -> switchRightTab(RightTab.OPENING));
+        liveOpeningChip.setVisible(false);
+        liveOpeningChip.setManaged(false);
+
+        soundToggleBtn.getStyleClass().add("btn-secondary");
+        soundToggleBtn.setGraphicTextGap(6);
+        TactileMotion.installButtonPhysics(soundToggleBtn, settings);
+        soundToggleBtn.setOnAction(e -> {
+            settings.setSoundEnabled(!settings.isSoundEnabled());
+            settings.save();
+            updateSoundButtonLabel();
+        });
+        updateSoundButtonLabel();
+
+        Button optionsQuickBtn = new Button("Options");
+        optionsQuickBtn.getStyleClass().add("btn-secondary");
+        optionsQuickBtn.setGraphic(GameIcons.of(GameIcons.Name.SETTINGS, 15, "#c8c0b2"));
+        optionsQuickBtn.setGraphicTextGap(6);
+        TactileMotion.installButtonPhysics(optionsQuickBtn, settings);
+        optionsQuickBtn.setOnAction(e -> {
+            if (onOpenOptions != null) onOpenOptions.run();
+        });
+
+        Region topHudSpacer = new Region();
+        HBox.setHgrow(topHudSpacer, Priority.ALWAYS);
+
+        HBox topHud = new HBox(UiMetrics.GAP_MD, backHomeBtn, matchBannerLbl, liveOpeningChip, topHudSpacer, soundToggleBtn, optionsQuickBtn);
+        topHud.setAlignment(Pos.CENTER_LEFT);
+        topHud.getStyleClass().add("hud-bar");
+        setTop(topHud);
+
+        // ---- Bàn cờ trung tâm & 2 dải thông tin đối thủ ----
+        topAvatarView.setFitWidth(26);
+        topAvatarView.setFitHeight(26);
+        topAvatarView.setPreserveRatio(true);
+        topAvatarView.setSmooth(false);
+
+        bottomAvatarView.setFitWidth(26);
+        bottomAvatarView.setFitHeight(26);
+        bottomAvatarView.setPreserveRatio(true);
+        bottomAvatarView.setSmooth(false);
+
+        topPlayerNameLbl.getStyleClass().add("player-name-lbl");
+        topMaterialLbl.getStyleClass().add("material-adv-lbl");
+        topCapturedBox.setAlignment(Pos.CENTER_LEFT);
+
+        thinkingSpinner.setPrefSize(17, 17);
+        thinkingSpinner.setVisible(false);
+
+        Region stripSpacer = new Region();
+        HBox.setHgrow(stripSpacer, Priority.ALWAYS);
+        HBox topStrip = new HBox(UiMetrics.GAP_SM, topAvatarView, topPlayerNameLbl, topCapturedBox, topMaterialLbl, stripSpacer, thinkingSpinner);
+        topStrip.setAlignment(Pos.CENTER_LEFT);
+        topStrip.setMaxWidth(BoardView.BOARD_PX + 20);
+        topStrip.getStyleClass().add("surface-panel");
+        topStrip.setPadding(new Insets(8, 12, 8, 12));
+
+        bottomPlayerNameLbl.getStyleClass().add("player-name-lbl");
+        bottomMaterialLbl.getStyleClass().add("material-adv-lbl");
+        bottomCapturedBox.setAlignment(Pos.CENTER_LEFT);
+        HBox bottomStrip = new HBox(UiMetrics.GAP_SM, bottomAvatarView, bottomPlayerNameLbl, bottomCapturedBox, bottomMaterialLbl);
+        bottomStrip.setAlignment(Pos.CENTER_LEFT);
+        bottomStrip.setMaxWidth(BoardView.BOARD_PX + 20);
+        bottomStrip.getStyleClass().add("surface-panel");
+        bottomStrip.setPadding(new Insets(8, 12, 8, 12));
+
+        boardView.setOnMoveChosen(this::handleUserMoveChosen);
+        StackPane framedBoard = new StackPane(boardView);
+        framedBoard.getStyleClass().add("board-frame");
+        framedBoard.setMaxSize(BoardView.BOARD_PX + 20, BoardView.BOARD_PX + 20);
+
+        VBox boardColumn = new VBox(UiMetrics.GAP_SM, topStrip, framedBoard, bottomStrip);
+        boardColumn.setAlignment(Pos.CENTER);
+
+        // ---- Cột HUD phải (Thanh chấm nước trực tiếp + 3 Tab: Biên bản / Khai cuộc / Gia sư AI) ----
+        turnStatusLbl.setWrapText(true);
+        turnStatusLbl.getStyleClass().add("turn-status-lbl");
+
+        liveVerdictStrip.getStyleClass().add("live-verdict-strip");
+        liveVerdictStrip.setAlignment(Pos.CENTER_LEFT);
+        liveVerdictTextLbl.setWrapText(true);
+        liveVerdictTextLbl.getStyleClass().add("coach-body");
+        HBox.setHgrow(liveVerdictTextLbl, Priority.ALWAYS);
+        liveVerdictStrip.getChildren().addAll(liveVerdictBadgeLbl, liveVerdictTextLbl);
+        liveVerdictStrip.setVisible(false);
+        liveVerdictStrip.setManaged(false);
+
+        askCoachBtn.setGraphicTextGap(8);
+        askCoachBtn.setMaxWidth(Double.MAX_VALUE);
+        askCoachBtn.setPadding(new Insets(9, 14, 9, 14));
+        TactileMotion.installButtonPhysics(askCoachBtn, settings);
+        askCoachBtn.setOnAction(e -> toggleContinuousCoach());
+        syncCoachToggleButtonVisuals();
+
+        setupTabButton(movesTabBtn, GameIcons.Name.HISTORY, "#c8c0b2", RightTab.MOVES);
+        setupTabButton(openingTabBtn, GameIcons.Name.BOOK, "#c9b8fb", RightTab.OPENING);
+        setupTabButton(coachTabBtn, GameIcons.Name.SPARKLES, "#d49b38", RightTab.COACH);
+
+        HBox tabTrack = new HBox(4, movesTabBtn, openingTabBtn, coachTabBtn);
+        tabTrack.getStyleClass().add("segment-track");
+
+        TableColumn<MovePairRow, String> numCol = new TableColumn<>("#");
+        numCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().moveNumber())));
+        numCol.setPrefWidth(48);
+        numCol.setSortable(false);
+        numCol.setStyle("-fx-alignment: CENTER-RIGHT;");
+
+        TableColumn<MovePairRow, String> whiteCol = new TableColumn<>("Trắng");
+        whiteCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().whiteSan()));
+        whiteCol.setPrefWidth(164);
+        whiteCol.setSortable(false);
+
+        TableColumn<MovePairRow, String> blackCol = new TableColumn<>("Đen");
+        blackCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().blackSan()));
+        blackCol.setPrefWidth(164);
+        blackCol.setSortable(false);
+
+        moveTable.getColumns().setAll(List.of(numCol, whiteCol, blackCol));
+        moveTable.getStyleClass().add("notation-mono");
+        moveTable.setPlaceholder(new Label("Chưa có nước đi nào"));
+        VBox.setVgrow(moveTable, Priority.ALWAYS);
+
+        openingContentBox.setPadding(new Insets(4, 6, 4, 2));
+        openingScrollPane.setContent(openingContentBox);
+        openingScrollPane.setFitToWidth(true);
+        VBox.setVgrow(openingScrollPane, Priority.ALWAYS);
+
+        coachContentBox.setPadding(new Insets(4, 6, 4, 2));
+        coachScrollPane.setContent(coachContentBox);
+        coachScrollPane.setFitToWidth(true);
+        VBox.setVgrow(coachScrollPane, Priority.ALWAYS);
+
+        StackPane tabBodySlot = new StackPane(moveTable, openingScrollPane, coachScrollPane);
+        VBox.setVgrow(tabBodySlot, Priority.ALWAYS);
+        renderCoachPanelIdle();
+        refreshOpeningPanel();
+        switchRightTab(RightTab.MOVES);
+
+        undoBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        undoBtn.setGraphic(GameIcons.of(GameIcons.Name.UNDO, 14, "#e8be6c"));
+        undoBtn.setGraphicTextGap(5);
+        undoBtn.setMinWidth(Region.USE_PREF_SIZE);
+        undoBtn.setTooltip(new Tooltip("Lùi về bước trước để đi lại (Phím tắt: Ctrl + Z)"));
+        TactileMotion.installButtonPhysics(undoBtn, settings);
+        undoBtn.setOnAction(e -> requestUndoStep());
+
+        flipBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        flipBtn.setGraphic(GameIcons.of(GameIcons.Name.FLIP, 14, "#c8c0b2"));
+        flipBtn.setGraphicTextGap(5);
+        flipBtn.setMinWidth(Region.USE_PREF_SIZE);
+        TactileMotion.installButtonPhysics(flipBtn, settings);
+        flipBtn.setOnAction(e -> {
+            boardView.toggleFlipped();
+            refreshPlayerStrips();
+        });
+
+        offerDrawBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        offerDrawBtn.setGraphic(GameIcons.of(GameIcons.Name.HANDSHAKE, 14, "#c8c0b2"));
+        offerDrawBtn.setGraphicTextGap(5);
+        offerDrawBtn.setMinWidth(Region.USE_PREF_SIZE);
+        TactileMotion.installButtonPhysics(offerDrawBtn, settings);
+        offerDrawBtn.setOnAction(e -> handleOfferDraw());
+
+        resignBtn.getStyleClass().addAll("btn-danger", "btn-compact");
+        resignBtn.setGraphic(GameIcons.of(GameIcons.Name.FLAG, 14, "#fca5a5"));
+        resignBtn.setGraphicTextGap(5);
+        resignBtn.setMinWidth(Region.USE_PREF_SIZE);
+        TactileMotion.installButtonPhysics(resignBtn, settings);
+        resignBtn.setOnAction(e -> handleResign());
+
+        HBox controlsRow = new HBox(8, undoBtn, flipBtn, offerDrawBtn, resignBtn);
+        controlsRow.setAlignment(Pos.CENTER);
+
+        gameOverTitleLbl.getStyleClass().add("gameover-title");
+        gameOverDetailLbl.getStyleClass().add("muted-text");
+        gameOverDetailLbl.setWrapText(true);
+
+        replayMovesBtn.getStyleClass().add("btn-cta");
+        replayMovesBtn.setGraphic(GameIcons.of(GameIcons.Name.HISTORY, 15, "#12110f"));
+        replayMovesBtn.setGraphicTextGap(8);
+        replayMovesBtn.setMaxWidth(Double.MAX_VALUE);
+        TactileMotion.installButtonPhysics(replayMovesBtn, settings);
+        replayMovesBtn.setOnAction(e -> {
+            GameService.MatchSession s = gameService.getCurrentSession();
+            if (s != null && onOpenReview != null) {
+                onOpenReview.accept(s);
+            }
+        });
+
+        rematchBtn.getStyleClass().add("btn-primary");
+        rematchBtn.setGraphic(GameIcons.of(GameIcons.Name.SWORDS, 14, "#f3efe6"));
+        rematchBtn.setGraphicTextGap(6);
+        rematchBtn.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(rematchBtn, Priority.ALWAYS);
+        TactileMotion.installButtonPhysics(rematchBtn, settings);
+        rematchBtn.setOnAction(e -> startNewMatch(lastBotLevel, lastPlayerColor, lastDevTwoPlayer));
+
+        returnHomeOverBtn.getStyleClass().add("btn-secondary");
+        returnHomeOverBtn.setGraphic(GameIcons.of(GameIcons.Name.HOME, 14, "#e7e1d5"));
+        returnHomeOverBtn.setGraphicTextGap(6);
+        returnHomeOverBtn.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(returnHomeOverBtn, Priority.ALWAYS);
+        TactileMotion.installButtonPhysics(returnHomeOverBtn, settings);
+        returnHomeOverBtn.setOnAction(e -> {
+            if (onBackHome != null) onBackHome.run();
+        });
+
+        HBox postMatchActions = new HBox(UiMetrics.GAP_SM, rematchBtn, returnHomeOverBtn);
+
+        gameOverCard.getStyleClass().add("gameover-card");
+        gameOverCard.getChildren().addAll(gameOverTitleLbl, gameOverDetailLbl, replayMovesBtn, postMatchActions);
+        gameOverCard.setVisible(false);
+        gameOverCard.setManaged(false);
+
+        VBox rightPanel = new VBox(UiMetrics.GAP_SM,
+                turnStatusLbl,
+                liveVerdictStrip,
+                askCoachBtn,
+                tabTrack,
+                tabBodySlot,
+                controlsRow,
+                gameOverCard
+        );
+        rightPanel.getStyleClass().add("surface-panel");
+        rightPanel.setPrefWidth(464);
+        rightPanel.setMinWidth(432);
+
+        HBox arenaContent = new HBox(UiMetrics.GAP_XL, boardColumn, rightPanel);
+        arenaContent.setAlignment(Pos.CENTER);
+        arenaContent.setPadding(new Insets(14, 24, 16, 24));
+        setCenter(arenaContent);
+    }
+
+    private void setupTabButton(Button btn, GameIcons.Name icon, String hexColor, RightTab target) {
+        btn.getStyleClass().add("segment-btn");
+        btn.setGraphic(GameIcons.of(icon, 13, hexColor));
+        btn.setGraphicTextGap(5);
+        btn.setMaxWidth(Double.MAX_VALUE);
+        btn.setPadding(new Insets(6, 10, 6, 10));
+        HBox.setHgrow(btn, Priority.ALWAYS);
+        btn.setOnAction(e -> switchRightTab(target));
+    }
+
+    private void switchRightTab(RightTab tab) {
+        this.activeTab = tab;
+        boolean showMoves = tab == RightTab.MOVES;
+        boolean showOpening = tab == RightTab.OPENING;
+        boolean showCoach = tab == RightTab.COACH;
+
+        moveTable.setVisible(showMoves);
+        moveTable.setManaged(showMoves);
+        openingScrollPane.setVisible(showOpening);
+        openingScrollPane.setManaged(showOpening);
+        coachScrollPane.setVisible(showCoach);
+        coachScrollPane.setManaged(showCoach);
+
+        movesTabBtn.getStyleClass().remove("segment-btn-active");
+        openingTabBtn.getStyleClass().remove("segment-btn-active");
+        coachTabBtn.getStyleClass().remove("segment-btn-active");
+        if (showMoves) movesTabBtn.getStyleClass().add("segment-btn-active");
+        else if (showOpening) openingTabBtn.getStyleClass().add("segment-btn-active");
+        else coachTabBtn.getStyleClass().add("segment-btn-active");
+    }
+
+    public void startNewMatch(BotLevel botLevel, Color playerColor, boolean devTwoPlayer) {
+        this.lastBotLevel = botLevel;
+        this.lastPlayerColor = playerColor;
+        this.lastDevTwoPlayer = devTwoPlayer;
+
+        GameService.MatchSession session = gameService.startNewMatch(botLevel, playerColor, devTwoPlayer);
+        this.botThinking = false;
+        this.coachWasActiveBeforeGameOver = false;
+        this.coachRequestGate.disableContinuousMode();
+        this.activeAdvice = null;
+        this.overlayVisible = true;
+        this.stillInOpeningTheory = Fen.START_FEN.equals(session.game().getStartFen());
+        this.lastOpponentMoveClass = null;
+
+        if (devTwoPlayer) {
+            matchBannerLbl.setText("Thử luật 2 người cùng máy (Dev – không lưu DB)");
+        } else {
+            matchBannerLbl.setText(session.player().displayName()
+                    + "  vs  Bot " + session.botLevel().name()
+                    + " (~" + session.botLevel().approxElo() + " Elo)");
+        }
+
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        hideLiveVerdictStrip();
+        syncCoachToggleButtonVisuals();
+        renderCoachPanelIdle();
+        refreshOpeningPanel();
+        switchRightTab(RightTab.MOVES);
+        boardView.setFlipped(!devTwoPlayer && playerColor == Color.BLACK);
+        updateUiFromSession(false);
+        if (onStatusRefresh != null) {
+            onStatusRefresh.run();
+        }
+
+        if (!devTwoPlayer && session.game().getSideToMove() != playerColor) {
+            triggerBotTurn();
+        }
+    }
+
+    public void applyVisualPreferences() {
+        this.spriteSet = new PieceSpriteSet(settings.getSpriteSetId());
+        boardView.setSpriteSet(spriteSet);
+        boardView.setBoardTheme(BoardTheme.fromId(settings.getBoardThemeId()));
+        updateSoundButtonLabel();
+        syncCoachToggleButtonVisuals();
+        refreshPlayerStrips();
+        if (activeAdvice == null && !coachRequestGate.isLoading() && !coachRequestGate.isContinuousMode()) {
+            renderCoachPanelIdle();
+        } else if (activeAdvice != null && !coachRequestGate.isLoading() && !botThinking) {
+            renderCoachAdviceCard(activeAdvice);
+        }
+    }
+
+    private void updateSoundButtonLabel() {
+        boolean on = settings.isSoundEnabled();
+        soundToggleBtn.setText(on ? "Âm thanh: Bật" : "Âm thanh: Tắt");
+        soundToggleBtn.setGraphic(GameIcons.of(
+                on ? GameIcons.Name.VOLUME_ON : GameIcons.Name.VOLUME_OFF,
+                15,
+                on ? "#8de4b5" : "#9b9384"
+        ));
+    }
+
+    // ---- Đọc Khai cuộc trực tiếp & Gợi ý đổi khai cuộc ----
+
+    private void refreshOpeningPanel() {
+        openingContentBox.getChildren().clear();
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null) {
+            liveOpeningChip.setVisible(false);
+            liveOpeningChip.setManaged(false);
+            return;
+        }
+
+        OpeningBook.OpeningContext ctx = OpeningBook.inspectGame(
+                session.game().getStartFen(), session.game().getMoves()
+        );
+        this.stillInOpeningTheory = ctx.inTheoryNow();
+
+        if (!session.game().getMoves().isEmpty() && !"Khai cuộc tự do".equals(ctx.currentOpeningName())) {
+            liveOpeningChip.setText(ctx.currentOpeningName());
+            liveOpeningChip.setVisible(true);
+            liveOpeningChip.setManaged(true);
+        } else {
+            liveOpeningChip.setVisible(false);
+            liveOpeningChip.setManaged(false);
+        }
+
+        Label statusTag = new Label(ctx.inTheoryNow() ? "ĐANG TRONG SÁCH LÝ THUYẾT" : "ĐÃ RẼ SANG TRUNG CUỘC TỰ DO");
+        statusTag.getStyleClass().add("coach-plan-badge");
+
+        Label nameLbl = new Label(ctx.currentOpeningName());
+        nameLbl.setWrapText(true);
+        nameLbl.getStyleClass().add("panel-heading");
+
+        Label ideaLbl = new Label(ctx.strategicSummary());
+        ideaLbl.setWrapText(true);
+        ideaLbl.getStyleClass().add("coach-body");
+
+        VBox headerCard = new VBox(6, statusTag, nameLbl, ideaLbl);
+        headerCard.getStyleClass().add("coach-section-opening");
+        openingContentBox.getChildren().add(headerCard);
+
+        boolean canPreviewOnBoard = !botThinking && !session.game().isOver();
+
+        if (!ctx.nextTheoryMoves().isEmpty()) {
+            VBox nextBox = new VBox(6);
+            nextBox.getStyleClass().add("coach-section-gained");
+            Label h = new Label("Triển khai tiếp theo theo mạch chuẩn (Bấm để vẽ lên bàn cờ)");
+            h.setStyle("-fx-text-fill: #8de4b5; -fx-font-weight: bold; -fx-font-size: 12px;");
+            nextBox.getChildren().add(h);
+
+            for (OpeningBook.OpeningContinuation cont : ctx.nextTheoryMoves()) {
+                nextBox.getChildren().add(createOpeningMoveButton(cont, canPreviewOnBoard, true));
+            }
+            openingContentBox.getChildren().add(nextBox);
+        }
+
+        if (!ctx.switchOptions().isEmpty()) {
+            VBox switchBox = new VBox(6);
+            switchBox.getStyleClass().add("coach-section-vacated");
+            Label h = new Label(ctx.inTheoryNow()
+                    ? "Nếu muốn đổi hướng / rẽ nhánh sang khai cuộc khác"
+                    : "Các nhánh khai cuộc khác ở ngã rẽ gần nhất để tham khảo");
+            h.setStyle("-fx-text-fill: #e8be6c; -fx-font-weight: bold; -fx-font-size: 12px;");
+            h.setWrapText(true);
+            switchBox.getChildren().add(h);
+
+            for (OpeningBook.OpeningContinuation alt : ctx.switchOptions()) {
+                switchBox.getChildren().add(createOpeningMoveButton(alt, canPreviewOnBoard && ctx.inTheoryNow(), false));
+            }
+            openingContentBox.getChildren().add(switchBox);
+        }
+    }
+
+    private Button createOpeningMoveButton(OpeningBook.OpeningContinuation cont, boolean allowBoardPreview, boolean isPrimary) {
+        String text = cont.moveSan() + "  →  " + cont.resultingOpeningName()
+                + (cont.sampleFollowUp().isBlank() ? "" : "  (" + cont.sampleFollowUp() + ")");
+        Button btn = new Button(text);
+        btn.getStyleClass().add("btn-secondary");
+        btn.setAlignment(Pos.CENTER_LEFT);
+        btn.setWrapText(true);
+        btn.setMaxWidth(Double.MAX_VALUE);
+        if (allowBoardPreview && cont.moveUci().length() >= 4) {
+            btn.setOnAction(e -> {
+                try {
+                    Square from = Square.fromAlgebraic(cont.moveUci().substring(0, 2));
+                    Square to = Square.fromAlgebraic(cont.moveUci().substring(2, 4));
+                    boardView.setCoachOverlay(new CoachBoardOverlay(
+                            isPrimary ? from : null,
+                            isPrimary ? to : null,
+                            isPrimary ? null : from,
+                            isPrimary ? null : to,
+                            null,
+                            null,
+                            List.of(to),
+                            List.of(),
+                            List.of()
+                    ));
+                } catch (IllegalArgumentException ignored) {
+                }
+            });
+        }
+        return btn;
+    }
+
+    // ---- Đánh giá nước đi trực tiếp ngay sau khi đi (Chess.com Live Feedback) ----
+
+    private void evaluateHumanMoveLive(GameService.MatchSession expectedSession, PlayedMove humanMove, boolean bookCandidate) {
+        MoveClassification opponentPrev = this.lastOpponentMoveClass;
+        gameService.getLiveMoveEvaluator()
+                .evaluateMoveAsync(humanMove, bookCandidate, opponentPrev)
+                .whenComplete((verdictOpt, err) -> Platform.runLater(() -> {
+                    if (err != null || verdictOpt == null || verdictOpt.isEmpty()) {
+                        return;
+                    }
+                    GameService.MatchSession live = gameService.getCurrentSession();
+                    if (live != expectedSession || !live.game().getMoves().contains(humanMove)) {
+                        return;
+                    }
+                    LiveMoveEvaluator.LiveMoveVerdict verdict = verdictOpt.get();
+                    MoveClassification cls = verdict.classification();
+
+                    boardView.showMoveClassificationBadge(humanMove.move().to(), cls);
+                    gameService.getSoundEffects().playMoveRating(cls);
+                    showLiveVerdictStrip(cls, verdict.feedbackLine());
+                }));
+    }
+
+    private void showLiveVerdictStrip(MoveClassification cls, String message) {
+        liveVerdictBadgeLbl.setText(cls.getSymbol() + " " + cls.getVietnameseLabel());
+        liveVerdictBadgeLbl.setStyle("-fx-background-color: " + cls.getBadgeColorHex()
+                + "; -fx-text-fill: #12110f; -fx-font-weight: bold; -fx-font-size: 11.5px; "
+                + "-fx-padding: 2 8 2 8; -fx-background-radius: 4;");
+        liveVerdictTextLbl.setText(message);
+        liveVerdictStrip.setStyle("-fx-border-color: " + cls.getBadgeColorHex() + "; -fx-border-width: 1;");
+        liveVerdictStrip.setVisible(true);
+        liveVerdictStrip.setManaged(true);
+    }
+
+    private void hideLiveVerdictStrip() {
+        liveVerdictStrip.setVisible(false);
+        liveVerdictStrip.setManaged(false);
+    }
+
+    // ---- Gia sư Chiến lược AI liên tục (Continuous Live Strategic Planner) ----
+
+    private void toggleContinuousCoach() {
+        if (coachRequestGate.isContinuousMode()) {
+            disableContinuousCoach();
+            return;
+        }
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null || session.game().isOver()) {
+            return;
+        }
+        coachRequestGate.enableContinuousMode();
+        syncCoachToggleButtonVisuals();
+        switchRightTab(RightTab.COACH);
+
+        boolean isHumanTurn = session.devTwoPlayer() || session.game().getSideToMove() == session.playerColor();
+        if (isHumanTurn && !botThinking) {
+            requestCoachHint(false);
+        } else {
+            showCoachStatusAboveAdvice(
+                    "Đã bật Gia sư AI liên tục — đang đợi đối thủ đi xong để phân tích & giải thích bước tiếp theo...",
+                    true
+            );
+        }
+        updateActionAvailability(session);
+    }
+
+    private void disableContinuousCoach() {
+        this.coachWasActiveBeforeGameOver = false;
+        coachRequestGate.disableContinuousMode();
+        this.activeAdvice = null;
+        boardView.clearCoachOverlay();
+        syncCoachToggleButtonVisuals();
+        renderCoachPanelIdle();
+        updateActionAvailability(gameService.getCurrentSession());
+    }
+
+    private void syncCoachToggleButtonVisuals() {
+        boolean active = coachRequestGate.isContinuousMode();
+        askCoachBtn.getStyleClass().removeAll("btn-cta", "btn-coach-active");
+        if (active) {
+            askCoachBtn.getStyleClass().add("btn-coach-active");
+            askCoachBtn.setText("Tắt Gia sư AI (Đang hướng dẫn trực tiếp)");
+            askCoachBtn.setGraphic(GameIcons.of(GameIcons.Name.POWER, 15, "#8de4b5"));
+        } else {
+            askCoachBtn.getStyleClass().add("btn-cta");
+            askCoachBtn.setText("Bật Gia sư AI (Hướng dẫn liên tục)");
+            askCoachBtn.setGraphic(GameIcons.of(GameIcons.Name.COMPASS, 15, "#12110f"));
+        }
+    }
+
+    private void requestCoachHint(boolean forceRefresh) {
+        GameService.MatchSession expectedSession = gameService.getCurrentSession();
+        if (expectedSession == null || botThinking || coachRequestGate.isLoading() || expectedSession.game().isOver()) {
+            return;
+        }
+        if (!expectedSession.devTwoPlayer()
+                && expectedSession.game().getSideToMove() != expectedSession.playerColor()) {
+            return;
+        }
+
+        if (!coachRequestGate.isContinuousMode()) {
+            coachRequestGate.enableContinuousMode();
+            syncCoachToggleButtonVisuals();
+        }
+
+        long reqSeq = coachRequestGate.beginRequest(expectedSession.game().getPosition().toFen());
+        if (forceRefresh) {
+            switchRightTab(RightTab.COACH);
+        }
+        renderCoachPanelLoading(expectedSession);
+        updateActionAvailability(expectedSession);
+
+        gameService.getCoachService()
+                .requestHintAsync(expectedSession.game(), forceRefresh)
+                .whenComplete((advice, err) -> Platform.runLater(() -> {
+                    GameService.MatchSession liveSession = gameService.getCurrentSession();
+                    boolean sessionInvalid = liveSession != expectedSession || liveSession.game().isOver();
+                    String currentFen = sessionInvalid ? null : liveSession.game().getPosition().toFen();
+                    boolean applicable = coachRequestGate.completeAndCheckApplicable(reqSeq, currentFen, sessionInvalid);
+
+                    if (!applicable) {
+                        if (liveSession == expectedSession
+                                && !coachRequestGate.isLoading()
+                                && activeAdvice == null
+                                && !coachRequestGate.isContinuousMode()) {
+                            renderCoachPanelIdle();
+                        }
+                        updateActionAvailability(liveSession);
+                        return;
+                    }
+                    if (err != null) {
+                        Throwable cause = err.getCause() != null ? err.getCause() : err;
+                        renderCoachPanelError("Không thể lập kế hoạch: " + cause.getMessage());
+                        updateActionAvailability(liveSession);
+                        return;
+                    }
+                    if (advice == null || !advice.isApplicableToFen(currentFen)) {
+                        if (activeAdvice == null && !coachRequestGate.isContinuousMode()) {
+                            renderCoachPanelIdle();
+                        }
+                        updateActionAvailability(liveSession);
+                        return;
+                    }
+
+                    this.activeAdvice = advice;
+                    if (this.overlayVisible) {
+                        boardView.setCoachOverlay(CoachBoardOverlay.fromAdvice(advice));
+                    } else {
+                        boardView.clearCoachOverlay();
+                    }
+                    renderCoachAdviceCard(advice);
+                    updateActionAvailability(liveSession);
+                }));
+    }
+
+    private void renderCoachPanelIdle() {
+        coachContentBox.getChildren().clear();
+
+        Label title = new Label("Chiến lược gia & Gia sư AI");
+        title.getStyleClass().add("panel-heading");
+
+        Label guide = new Label("Bấm \"Bật Gia sư AI (Hướng dẫn liên tục)\" để trợ lý đồng hành xuyên suốt ván cờ: tự động giải thích nước đi của đối thủ, vạch kế hoạch tác chiến đa bước và duy trì bảng phân tích qua từng lượt cho đến khi bạn tắt.");
+        guide.getStyleClass().add("muted-text");
+        guide.setWrapText(true);
+
+        VBox box = new VBox(UiMetrics.GAP_SM, title, guide);
+        box.getStyleClass().add("coach-card-section");
+
+        if (!settings.hasGeminiApiKey()) {
+            Label keyNote = new Label("Chưa gắn Gemini API Key — mở Options dán khóa để Gemini phân tích kế hoạch & bẫy chiến thuật chi tiết.");
+            keyNote.setStyle("-fx-text-fill: #f0d08a; -fx-font-size: 12.5px;");
+            keyNote.setWrapText(true);
+
+            Button openOptBtn = new Button("Mở Options gắn API Key");
+            openOptBtn.getStyleClass().add("btn-secondary");
+            openOptBtn.setGraphic(GameIcons.of(GameIcons.Name.KEY, 13, "#d49b38"));
+            openOptBtn.setGraphicTextGap(6);
+            TactileMotion.installButtonPhysics(openOptBtn, settings);
+            openOptBtn.setOnAction(e -> {
+                if (onOpenOptions != null) onOpenOptions.run();
+            });
+
+            VBox warnBox = new VBox(6, keyNote, openOptBtn);
+            warnBox.getStyleClass().add("coach-warn-box");
+            coachContentBox.getChildren().addAll(box, warnBox);
+        } else {
+            coachContentBox.getChildren().add(box);
+        }
+    }
+
+    private void renderCoachPanelLoading(GameService.MatchSession session) {
+        PlayedMove lastMove = session != null ? session.game().getLastMove() : null;
+        String lastMovePrefix = "";
+        if (lastMove != null && session != null) {
+            lastMovePrefix = session.devTwoPlayer()
+                    ? (lastMove.side().getVietnameseName() + " vừa đi " + lastMove.san() + " — ")
+                    : ("Đối thủ vừa đi " + lastMove.san() + " — ");
+        }
+        String loadingText = lastMovePrefix + (settings.hasGeminiApiKey()
+                ? "Gia sư AI (" + settings.getGeminiModel() + ") đang giải thích & cập nhật kế hoạch bước tiếp theo..."
+                : "Stockfish 19 đang tính kế hoạch đa bước & các nhánh đối phó tiếp theo...");
+
+        if (activeAdvice != null) {
+            showCoachStatusAboveAdvice(loadingText, true);
+            return;
+        }
+
+        coachContentBox.getChildren().clear();
+        ProgressIndicator pi = new ProgressIndicator();
+        pi.setPrefSize(26, 26);
+
+        Label msg = new Label(loadingText);
+        msg.setWrapText(true);
+        msg.getStyleClass().add("body-text");
+
+        HBox row = new HBox(UiMetrics.GAP_MD, pi, msg);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("coach-card-section");
+        coachContentBox.getChildren().add(row);
+    }
+
+    private void showCoachStatusAboveAdvice(String message, boolean showSpinner) {
+        if (activeAdvice != null) {
+            renderCoachAdviceCard(activeAdvice);
+        } else {
+            coachContentBox.getChildren().clear();
+        }
+
+        HBox banner = new HBox(8);
+        banner.setAlignment(Pos.CENTER_LEFT);
+        banner.getStyleClass().add("coach-updating-banner");
+
+        if (showSpinner) {
+            ProgressIndicator pi = new ProgressIndicator();
+            pi.setPrefSize(17, 17);
+            pi.setMinSize(17, 17);
+            pi.setMaxSize(17, 17);
+            banner.getChildren().add(pi);
+        }
+
+        Label lbl = new Label(message);
+        lbl.setWrapText(true);
+        lbl.setStyle("-fx-text-fill: #9fd0f2; -fx-font-size: 12.2px; -fx-font-weight: 600;");
+        HBox.setHgrow(lbl, Priority.ALWAYS);
+        banner.getChildren().add(lbl);
+
+        coachContentBox.getChildren().add(0, banner);
+    }
+
+    private void renderCoachPanelError(String errMsg) {
+        Label lbl = new Label(errMsg);
+        lbl.setWrapText(true);
+        lbl.setStyle("-fx-text-fill: #fca5a5; -fx-font-size: 12.5px;");
+
+        Button retryBtn = new Button("Thử phân tích lại");
+        retryBtn.getStyleClass().add("btn-secondary");
+        retryBtn.setGraphic(GameIcons.of(GameIcons.Name.REFRESH, 12, "#c8c0b2"));
+        retryBtn.setGraphicTextGap(5);
+        retryBtn.setOnAction(e -> requestCoachHint(true));
+
+        VBox box = new VBox(6, lbl, retryBtn);
+        box.getStyleClass().add("coach-warn-box");
+
+        if (activeAdvice != null) {
+            renderCoachAdviceCard(activeAdvice);
+            coachContentBox.getChildren().add(0, box);
+        } else {
+            coachContentBox.getChildren().clear();
+            coachContentBox.getChildren().add(box);
+        }
+    }
+
+    private void renderCoachAdviceCard(CoachAdvice advice) {
+        coachContentBox.getChildren().clear();
+
+        if (advice.warningBanner() != null && !advice.warningBanner().isBlank()) {
+            Label warnLbl = new Label(advice.warningBanner());
+            warnLbl.setWrapText(true);
+            warnLbl.setStyle("-fx-text-fill: #f0d08a; -fx-font-size: 12px;");
+            VBox warnBox = new VBox(6, warnLbl);
+            warnBox.getStyleClass().add("coach-warn-box");
+
+            if (!settings.hasGeminiApiKey()) {
+                Button cfgBtn = new Button("Mở Options gắn API Key");
+                cfgBtn.getStyleClass().add("btn-secondary");
+                cfgBtn.setGraphic(GameIcons.of(GameIcons.Name.KEY, 13, "#d49b38"));
+                cfgBtn.setGraphicTextGap(6);
+                cfgBtn.setOnAction(e -> {
+                    if (onOpenOptions != null) onOpenOptions.run();
+                });
+                warnBox.getChildren().add(cfgBtn);
+            }
+            coachContentBox.getChildren().add(warnBox);
+        }
+
+        // Hàng 1: Nước khởi phát + Đánh giá + Ẩn/Hiện vẽ + Làm mới
+        Label movePill = new Label("Khởi phát: " + advice.recommendedMoveSan());
+        movePill.getStyleClass().add("coach-move-pill");
+
+        Label evalChip = new Label(advice.evalBadge());
+        evalChip.getStyleClass().add("elo-tag");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button toggleOverlayBtn = new Button(overlayVisible ? "Ẩn vẽ" : "Hiện vẽ");
+        toggleOverlayBtn.getStyleClass().add("btn-secondary");
+        toggleOverlayBtn.setGraphic(GameIcons.of(
+                overlayVisible ? GameIcons.Name.EYE_OFF : GameIcons.Name.EYE, 13, "#c8c0b2"
+        ));
+        toggleOverlayBtn.setGraphicTextGap(5);
+        toggleOverlayBtn.setPadding(new Insets(4, 9, 4, 9));
+        toggleOverlayBtn.setTooltip(new Tooltip("Bật/tắt mũi tên kế hoạch (xanh lá), phản công đối thủ (hồng) và bước kế tiếp (xanh lam)"));
+        toggleOverlayBtn.setOnAction(e -> {
+            overlayVisible = !overlayVisible;
+            if (overlayVisible && activeAdvice != null) {
+                boardView.setCoachOverlay(CoachBoardOverlay.fromAdvice(activeAdvice));
+            } else {
+                boardView.clearCoachOverlay();
+            }
+            renderCoachAdviceCard(advice);
+        });
+
+        Button refreshHintBtn = new Button();
+        refreshHintBtn.getStyleClass().add("btn-secondary");
+        refreshHintBtn.setGraphic(GameIcons.of(GameIcons.Name.REFRESH, 13, "#c8c0b2"));
+        refreshHintBtn.setPadding(new Insets(5, 8, 5, 8));
+        refreshHintBtn.setTooltip(new Tooltip("Phân tích lại kế hoạch tác chiến ở lượt này"));
+        refreshHintBtn.setOnAction(e -> requestCoachHint(true));
+
+        Button stopCoachBtn = new Button("Tắt");
+        stopCoachBtn.getStyleClass().add("btn-secondary");
+        stopCoachBtn.setGraphic(GameIcons.of(GameIcons.Name.POWER, 12, "#fca5a5"));
+        stopCoachBtn.setGraphicTextGap(4);
+        stopCoachBtn.setPadding(new Insets(4, 8, 4, 8));
+        stopCoachBtn.setTooltip(new Tooltip("Tắt chế độ Gia sư AI hướng dẫn liên tục"));
+        stopCoachBtn.setOnAction(e -> disableContinuousCoach());
+
+        HBox topRow = new HBox(6, movePill, evalChip, spacer, toggleOverlayBtn, refreshHintBtn);
+        if (coachRequestGate.isContinuousMode()) {
+            topRow.getChildren().add(stopCoachBtn);
+        }
+        topRow.setAlignment(Pos.CENTER_LEFT);
+
+        // Hàng 2: Nhãn Loại kế hoạch & Mặt trận trọng tâm
+        Label planBadge = new Label(advice.planType());
+        planBadge.getStyleClass().add("coach-plan-badge");
+
+        Label zoneLbl = new Label("Mặt trận: " + advice.targetZone());
+        zoneLbl.getStyleClass().add("muted-text");
+        zoneLbl.setWrapText(true);
+
+        HBox metaRow = new HBox(8, planBadge, zoneLbl);
+        metaRow.setAlignment(Pos.CENTER_LEFT);
+
+        // Khối Chiến dịch tổng thể & Lộ trình nhiều bước
+        Label headlineLbl = new Label(advice.headline());
+        headlineLbl.setWrapText(true);
+        headlineLbl.getStyleClass().add("coach-headline");
+
+        Label whyLbl = new Label(advice.whyGood());
+        whyLbl.setWrapText(true);
+        whyLbl.getStyleClass().add("coach-body");
+
+        VBox whyBox = new VBox(5, metaRow, headlineLbl, whyLbl);
+        whyBox.getStyleClass().add("coach-card-section");
+
+        VBox planBox = buildLessonSection(
+                "Lộ trình triển khai & Ý đồ giăng bẫy / Tấn công (Mũi tên lam)",
+                "#8ec5eb",
+                advice.followUpPlan(),
+                "coach-section-plan"
+        );
+
+        coachContentBox.getChildren().addAll(topRow, whyBox, planBox);
+
+        // Khối Đối phó khi đối thủ chặn đường / phản công
+        if (advice.opponentCounterResponses() != null && !advice.opponentCounterResponses().isBlank()) {
+            coachContentBox.getChildren().add(buildLessonSection(
+                    "Nếu đối thủ chặn đường hoặc phản công (Mũi tên hồng nét đứt)",
+                    "#f598a4",
+                    advice.opponentCounterResponses(),
+                    "coach-section-counter"
+            ));
+        }
+
+        // Khối Chiếm thêm & Bỏ lại
+        coachContentBox.getChildren().addAll(
+                buildLessonSection(
+                        "Vị trí chiếm thêm & Mục tiêu uy hiếp (Ô xanh / đỏ)",
+                        "#8de4b5",
+                        advice.gainedPositions(),
+                        "coach-section-gained"
+                ),
+                buildLessonSection(
+                        "Vị trí bỏ lại & Điểm cần bọc lót (Ô vàng nét đứt)",
+                        "#e8be6c",
+                        advice.leftBehindPositions(),
+                        "coach-section-vacated"
+                )
+        );
+
+        // Khối Hướng dẫn Khai cuộc & Đổi khai cuộc
+        if (advice.openingGuidance() != null && !advice.openingGuidance().isBlank()) {
+            coachContentBox.getChildren().add(buildLessonSection(
+                    "Đọc Khai cuộc & Cách đổi hướng khai cuộc",
+                    "#c9b8fb",
+                    advice.openingGuidance(),
+                    "coach-section-opening"
+            ));
+        }
+    }
+
+    private static VBox buildLessonSection(String heading, String headingHex, String bodyText, String styleClass) {
+        Label h = new Label(heading);
+        h.setStyle("-fx-text-fill: " + headingHex + "; -fx-font-weight: bold; -fx-font-size: 12px;");
+        h.setWrapText(true);
+
+        Label b = new Label(bodyText);
+        b.getStyleClass().add("coach-body");
+        b.setWrapText(true);
+
+        VBox box = new VBox(4, h, b);
+        box.getStyleClass().add(styleClass);
+        return box;
+    }
+
+    public boolean confirmAbandonActiveRankedGame() {
+        GameService.MatchSession s = gameService.getCurrentSession();
+        if (s == null || s.devTwoPlayer() || s.game().isOver() || s.game().getMoves().isEmpty()) {
+            return true;
+        }
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("Xác nhận rời trận đấu");
+        alert.setHeaderText("Trận đấu hiện tại vẫn chưa kết thúc");
+        alert.setContentText("Rời trận ngay lúc này sẽ được ghi nhận là Xin thua (RESIGN). Bạn có chắc chắn muốn thoát?");
+        Optional<ButtonType> res = alert.showAndWait();
+        if (res.isPresent() && res.get() == ButtonType.OK) {
+            disableContinuousCoach();
+            gameService.resignCurrentMatch();
+            boardView.clearMoveClassificationBadge();
+            updateUiFromSession(false);
+            return true;
+        }
+        return false;
+    }
+
+    private void handleUserMoveChosen(Move move) {
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null || botThinking || session.game().isOver()) {
+            return;
+        }
+        // Chỉ hủy request cũ đang bay nhưng GIỮ NGUYÊN continuousMode và bảng phân tích hiện tại
+        coachRequestGate.onTurnAdvanced();
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        if (!coachRequestGate.isContinuousMode()) {
+            this.activeAdvice = null;
+            renderCoachPanelIdle();
+        }
+
+        boolean bookCandidate = this.stillInOpeningTheory;
+        PlayedMove humanPlayed = gameService.applyHumanMove(move);
+        updateUiFromSession(true);
+        refreshOpeningPanel();
+
+        // Chấm điểm nước đi vừa thực hiện ngay tức thì chuẩn Chess.com
+        evaluateHumanMoveLive(session, humanPlayed, bookCandidate);
+
+        if (session.game().isOver()) {
+            return;
+        }
+
+        if (session.devTwoPlayer()) {
+            if (coachRequestGate.shouldAutoTriggerOnTurn(true, false, false)) {
+                requestCoachHint(false);
+            }
+        } else {
+            if (coachRequestGate.isContinuousMode()) {
+                showCoachStatusAboveAdvice(
+                        "Bạn vừa đi " + humanPlayed.san() + " — đang đợi đối thủ đi xong để giải thích & phân tích nước tiếp theo...",
+                        true
+                );
+            }
+            triggerBotTurn();
+        }
+    }
+
+    private void triggerBotTurn() {
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null || session.devTwoPlayer() || session.game().isOver()) {
+            return;
+        }
+        botThinking = true;
+        // Chỉ khóa tương tác và bật biểu tượng suy nghĩ, KHÔNG gọi lại setPositionState để giữ trọn hoạt ảnh lướt vừa đi của người chơi
+        boardView.setInteractive(false, session.playerColor());
+        thinkingSpinner.setVisible(true);
+        turnStatusLbl.setText(session.botLevel().name() + " đang tính nước...");
+        updateActionAvailability(session);
+
+        gameService.computeAndApplyBotMoveAsync().whenComplete((played, error) -> Platform.runLater(() -> {
+            if (gameService.getCurrentSession() != session) {
+                return;
+            }
+            botThinking = false;
+            if (error != null || (played == null && !session.game().isOver())) {
+                Throwable cause = (error != null && error.getCause() != null) ? error.getCause() : error;
+                String detail = cause != null ? cause.getMessage() : "Engine không trả về nước đi";
+                thinkingSpinner.setVisible(false);
+                boardView.setInteractive(false, session.playerColor());
+                updateActionAvailability(session);
+                turnStatusLbl.setText("Lỗi Engine đối thủ: " + detail + " — hãy mở Options kiểm tra hoặc bấm Lùi 1 bước.");
+                return;
+            }
+            updateUiFromSession(played != null);
+            refreshOpeningPanel();
+            if (played != null) {
+                // Ghi nhận sơ bộ nước đối thủ để phát hiện nhãn Miss nếu Bot vừa đi lỗi ở lượt sau
+                gameService.getLiveMoveEvaluator()
+                        .evaluateMoveAsync(played, stillInOpeningTheory, null)
+                        .whenComplete((vOpt, ex) -> Platform.runLater(() -> {
+                            if (vOpt != null && vOpt.isPresent() && gameService.getCurrentSession() == session) {
+                                lastOpponentMoveClass = vOpt.get().classification();
+                            }
+                        }));
+            }
+            boolean humanTurnNow = session.devTwoPlayer() || session.game().getSideToMove() == session.playerColor();
+            if (coachRequestGate.shouldAutoTriggerOnTurn(humanTurnNow, botThinking, session.game().isOver())) {
+                requestCoachHint(false);
+            }
+            if (onStatusRefresh != null) {
+                onStatusRefresh.run();
+            }
+        }));
+    }
+
+    public void requestUndoStep() {
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null || botThinking || !gameService.canUndoCurrentMatch()) {
+            return;
+        }
+        coachRequestGate.onTurnAdvanced();
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        hideLiveVerdictStrip();
+        this.lastOpponentMoveClass = null;
+
+        List<PlayedMove> undone = gameService.undoLastTurn();
+        if (undone.isEmpty()) {
+            return;
+        }
+
+        if (!session.game().isOver() && coachWasActiveBeforeGameOver) {
+            this.coachWasActiveBeforeGameOver = false;
+            coachRequestGate.enableContinuousMode();
+            syncCoachToggleButtonVisuals();
+        }
+
+        if (!coachRequestGate.isContinuousMode()) {
+            this.activeAdvice = null;
+            renderCoachPanelIdle();
+        }
+
+        // Dựng danh sách đoạn lướt ngược chiều (ưu tiên quân của người chơi làm đoạn chính, quân của Bot đi lùi song song)
+        List<TactileMotion.GlideSegment> reverseGlides = new ArrayList<>(2);
+        for (int i = undone.size() - 1; i >= 0; i--) {
+            PlayedMove pm = undone.get(i);
+            reverseGlides.add(new TactileMotion.GlideSegment(pm.move().to(), pm.move().from()));
+        }
+
+        updateUiFromSessionInternal(false, reverseGlides);
+        refreshOpeningPanel();
+
+        boolean humanTurnNow = session.devTwoPlayer() || session.game().getSideToMove() == session.playerColor();
+        if (coachRequestGate.shouldAutoTriggerOnTurn(humanTurnNow, botThinking, session.game().isOver())) {
+            requestCoachHint(false);
+        }
+        if (onStatusRefresh != null) {
+            onStatusRefresh.run();
+        }
+    }
+
+    private void handleOfferDraw() {
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null || botThinking || session.game().isOver()) {
+            return;
+        }
+        offerDrawBtn.setDisable(true);
+        turnStatusLbl.setText("Đang gửi lời đề nghị hòa cho Bot...");
+        gameService.offerDrawToBotAsync().whenComplete((accepted, err) -> Platform.runLater(() -> {
+            if (Boolean.TRUE.equals(accepted)) {
+                disableContinuousCoach();
+                updateUiFromSession(false);
+            } else {
+                int moveNum = (session.game().getMoves().size() / 2) + 1;
+                String reason = moveNum <= 30
+                        ? "Bot từ chối hòa (chỉ xét hòa từ sau nước 30)."
+                        : "Bot từ chối hòa (thế cờ hiện chưa cân bằng trong ±0.5 tốt).";
+                turnStatusLbl.setText(reason);
+                offerDrawBtn.setDisable(false);
+            }
+        }));
+    }
+
+    private void handleResign() {
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null || botThinking || session.game().isOver()) {
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Xin thua");
+        confirm.setHeaderText("Bạn muốn xin thua ván này?");
+        confirm.setContentText("Kết quả ván sẽ được ghi nhận là thua do Xin thua (RESIGN).");
+        if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+            disableContinuousCoach();
+            gameService.resignCurrentMatch();
+            updateUiFromSession(false);
+        }
+    }
+
+    private void updateActionAvailability(GameService.MatchSession session) {
+        if (session == null) {
+            askCoachBtn.setDisable(true);
+            undoBtn.setDisable(true);
+            resignBtn.setDisable(true);
+            offerDrawBtn.setDisable(true);
+            return;
+        }
+        Game game = session.game();
+        // Luôn cho phép người chơi Bật hoặc Tắt chế độ Gia sư AI bất cứ lúc nào khi ván chưa kết thúc
+        askCoachBtn.setDisable(game.isOver());
+        undoBtn.setDisable(botThinking || !gameService.canUndoCurrentMatch());
+        resignBtn.setDisable(botThinking || game.isOver());
+        offerDrawBtn.setDisable(botThinking || game.isOver());
+    }
+
+    private void updateUiFromSession(boolean animateGlide) {
+        updateUiFromSessionInternal(animateGlide, null);
+    }
+
+    private void updateUiFromSessionInternal(
+            boolean animateGlide,
+            List<TactileMotion.GlideSegment> reverseGlides
+    ) {
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null) {
+            return;
+        }
+        Game game = session.game();
+        PlayedMove last = game.getLastMove();
+        Square lastFrom = last != null ? last.move().from() : null;
+        Square lastTo = last != null ? last.move().to() : null;
+
+        boolean canInteract = !botThinking && !game.isOver();
+        Color allowedColor = session.devTwoPlayer() ? null : session.playerColor();
+        boardView.setInteractive(canInteract, allowedColor);
+        if (reverseGlides != null && !reverseGlides.isEmpty()) {
+            boardView.setPositionStateWithReverseGlides(game.getPosition(), lastFrom, lastTo, reverseGlides);
+        } else {
+            boardView.setPositionState(game.getPosition(), lastFrom, lastTo, animateGlide);
+        }
+
+        thinkingSpinner.setVisible(botThinking);
+        updateActionAvailability(session);
+
+        rebuildMoveTable(game.getMoves());
+        refreshPlayerStrips();
+
+        if (game.isOver()) {
+            if (coachRequestGate.isContinuousMode()) {
+                this.coachWasActiveBeforeGameOver = true;
+                coachRequestGate.disableContinuousMode();
+                syncCoachToggleButtonVisuals();
+                if (activeAdvice != null) {
+                    renderCoachAdviceCard(activeAdvice);
+                }
+            }
+            boardView.clearCoachOverlay();
+            String outcomeCode = session.devTwoPlayer()
+                    ? ""
+                    : game.getResult().toPlayerOutcome(session.playerColor(), game.getTermination());
+            String outcomeHeadline = session.devTwoPlayer()
+                    ? game.getResult().getDescription()
+                    : switch (outcomeCode) {
+                        case "WIN" -> "Chiến thắng";
+                        case "LOSS" -> "Thất bại";
+                        case "DRAW" -> "Hòa cờ";
+                        default -> game.getResult().getDescription();
+                    };
+            String termDesc = game.getTermination() != null ? game.getTermination().getDescription() : "";
+            turnStatusLbl.setText(outcomeHeadline + " — " + termDesc);
+
+            gameOverTitleLbl.setText(outcomeHeadline + " (" + game.getResult().getPgnToken() + ")");
+            gameOverDetailLbl.setText(termDesc + "  ·  " + game.getMoves().size() + " ply");
+
+            replayMovesBtn.setDisable(game.getMoves().isEmpty());
+            replayMovesBtn.setText("Xem lại biên bản (" + ((game.getMoves().size() + 1) / 2) + " nước)");
+            gameOverCard.setVisible(true);
+            gameOverCard.setManaged(true);
+        } else {
+            gameOverCard.setVisible(false);
+            gameOverCard.setManaged(false);
+            if (botThinking) {
+                turnStatusLbl.setText(session.botLevel().name() + " đang tính nước...");
+            } else if (session.devTwoPlayer()) {
+                turnStatusLbl.setText("Lượt đi: " + game.getSideToMove().getVietnameseName() + " (Dev 2P)");
+            } else {
+                turnStatusLbl.setText("Đến lượt bạn (" + session.playerColor().getVietnameseName() + ")");
+            }
+        }
+    }
+
+    private void rebuildMoveTable(List<PlayedMove> moves) {
+        List<MovePairRow> rows = new ArrayList<>();
+        for (int i = 0; i < moves.size(); i += 2) {
+            int num = (i / 2) + 1;
+            String wSan = moves.get(i).san();
+            String bSan = (i + 1 < moves.size()) ? moves.get(i + 1).san() : "";
+            rows.add(new MovePairRow(num, wSan, bSan));
+        }
+        moveRows.setAll(rows);
+        if (!rows.isEmpty()) {
+            moveTable.scrollTo(rows.size() - 1);
+        }
+    }
+
+    private void refreshPlayerStrips() {
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null) {
+            return;
+        }
+        Color bottomSide = boardView.isFlipped() ? Color.BLACK : Color.WHITE;
+        Color topSide = bottomSide.opposite();
+
+        topAvatarView.setImage(spriteSet.getImage(topSide, PieceType.KING));
+        bottomAvatarView.setImage(spriteSet.getImage(bottomSide, PieceType.KING));
+        topPlayerNameLbl.setText(topSide == Color.WHITE ? session.whiteDisplayName() : session.blackDisplayName());
+        bottomPlayerNameLbl.setText(bottomSide == Color.WHITE ? session.whiteDisplayName() : session.blackDisplayName());
+
+        List<Piece> whiteCaptured = new ArrayList<>();
+        List<Piece> blackCaptured = new ArrayList<>();
+        int whiteMat = 0;
+        int blackMat = 0;
+
+        for (int sq = 0; sq < 64; sq++) {
+            Piece p = session.game().getPosition().getPiece(sq);
+            if (p != null) {
+                if (p.getColor() == Color.WHITE) whiteMat += p.getType().getMaterialValue();
+                else blackMat += p.getType().getMaterialValue();
+            }
+        }
+        for (PlayedMove pm : session.game().getMoves()) {
+            if (pm.capturedPiece() != null) {
+                if (pm.side() == Color.WHITE) whiteCaptured.add(pm.capturedPiece());
+                else blackCaptured.add(pm.capturedPiece());
+            }
+        }
+        Comparator<Piece> byValDesc = Comparator.comparingInt((Piece p) -> p.getType().getMaterialValue()).reversed();
+        whiteCaptured.sort(byValDesc);
+        blackCaptured.sort(byValDesc);
+
+        populateCapturedBox(topCapturedBox, topSide == Color.WHITE ? whiteCaptured : blackCaptured);
+        populateCapturedBox(bottomCapturedBox, bottomSide == Color.WHITE ? whiteCaptured : blackCaptured);
+
+        int diffForWhite = whiteMat - blackMat;
+        int topAdv = topSide == Color.WHITE ? diffForWhite : -diffForWhite;
+        int botAdv = -topAdv;
+        topMaterialLbl.setText(topAdv > 0 ? "+" + topAdv : "");
+        bottomMaterialLbl.setText(botAdv > 0 ? "+" + botAdv : "");
+    }
+
+    private void populateCapturedBox(HBox box, List<Piece> captured) {
+        box.getChildren().clear();
+        for (Piece p : captured) {
+            ImageView iv = new ImageView(spriteSet.getImage(p));
+            iv.setFitWidth(16);
+            iv.setFitHeight(16);
+            iv.setPreserveRatio(true);
+            iv.setSmooth(false);
+            box.getChildren().add(iv);
+        }
+    }
+}
