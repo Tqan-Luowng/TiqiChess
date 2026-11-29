@@ -2,6 +2,7 @@ package com.tiqi.tiqichess.app;
 
 import com.tiqi.tiqichess.analysis.GameStatsSummary;
 import com.tiqi.tiqichess.analysis.LiveMoveEvaluator;
+import com.tiqi.tiqichess.analysis.SandboxAnalyzer;
 import com.tiqi.tiqichess.analysis.StatsExtractor;
 import com.tiqi.tiqichess.coach.CoachService;
 import com.tiqi.tiqichess.coach.GeminiCoachClient;
@@ -74,6 +75,7 @@ public final class GameService implements AutoCloseable {
     private final SoundEffects soundEffects;
     private final CoachService coachService;
     private final LiveMoveEvaluator liveMoveEvaluator;
+    private final SandboxAnalyzer sandboxAnalyzer;
     private final PlayerRepository playerRepository = new PlayerRepository();
     private final BotLevelRepository botLevelRepository = new BotLevelRepository();
     private final GameRepository gameRepository = new GameRepository();
@@ -112,6 +114,7 @@ public final class GameService implements AutoCloseable {
         this.soundEffects = soundEffects;
         this.coachService = new CoachService(settings, this::getAnalysisEngine, new GeminiCoachClient());
         this.liveMoveEvaluator = new LiveMoveEvaluator(this::getAnalysisEngine);
+        this.sandboxAnalyzer = new SandboxAnalyzer(this::getAnalysisEngine);
     }
 
     public CoachService getCoachService() {
@@ -120,6 +123,10 @@ public final class GameService implements AutoCloseable {
 
     public LiveMoveEvaluator getLiveMoveEvaluator() {
         return liveMoveEvaluator;
+    }
+
+    public SandboxAnalyzer getSandboxAnalyzer() {
+        return sandboxAnalyzer;
     }
 
     public SoundEffects getSoundEffects() {
@@ -603,6 +610,7 @@ public final class GameService implements AutoCloseable {
 
     @Override
     public void close() {
+        sandboxAnalyzer.close();
         liveMoveEvaluator.close();
         coachService.close();
         workerPool.shutdownNow();

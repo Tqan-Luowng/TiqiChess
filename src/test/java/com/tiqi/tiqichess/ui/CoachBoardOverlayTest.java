@@ -183,4 +183,45 @@ class CoachBoardOverlayTest {
                             + " must be mouseTransparent so render() never orphans the active drag target");
         }
     }
+
+    @Test
+    void boardViewUserArrowsAndHighlightsToggleAndClearCleanly() {
+        try {
+            javafx.application.Platform.startup(() -> {
+            });
+        } catch (IllegalStateException ignored) {
+            // Toolkit already initialized
+        }
+
+        BoardView board = new BoardView(new com.tiqi.tiqichess.app.AppSettings());
+        assertEquals(0, board.getUserArrowCount());
+        assertEquals(0, board.getUserHighlightCount());
+
+        // Straight arrow + L-shaped Knight arrow
+        board.toggleUserArrow(Square.fromAlgebraic("e2"), Square.fromAlgebraic("e4"), javafx.scene.paint.Color.web("#e8a838"));
+        board.toggleUserArrow(Square.fromAlgebraic("g1"), Square.fromAlgebraic("f3"), javafx.scene.paint.Color.web("#27c278"));
+        assertEquals(2, board.getUserArrowCount());
+
+        // Drawing same arrow again toggles it off
+        board.toggleUserArrow(Square.fromAlgebraic("e2"), Square.fromAlgebraic("e4"), javafx.scene.paint.Color.web("#e8a838"));
+        assertEquals(1, board.getUserArrowCount());
+
+        // Square highlight toggle + color overwrite
+        board.toggleUserHighlight(Square.fromAlgebraic("d4"), javafx.scene.paint.Color.web("#e54d4d"));
+        assertEquals(1, board.getUserHighlightCount());
+        board.toggleUserHighlight(Square.fromAlgebraic("d4"), javafx.scene.paint.Color.web("#e54d4d"));
+        assertEquals(0, board.getUserHighlightCount());
+        board.toggleUserHighlight(Square.fromAlgebraic("f7"), javafx.scene.paint.Color.web("#4da6e8"));
+        assertEquals(1, board.getUserHighlightCount());
+
+        // Flipping board keeps user annotations intact and renders cleanly
+        board.setFlipped(true);
+        assertEquals(1, board.getUserArrowCount());
+        assertEquals(1, board.getUserHighlightCount());
+
+        // Clear all annotations (mirrors left-click behavior)
+        board.clearUserAnnotations();
+        assertEquals(0, board.getUserArrowCount());
+        assertEquals(0, board.getUserHighlightCount());
+    }
 }

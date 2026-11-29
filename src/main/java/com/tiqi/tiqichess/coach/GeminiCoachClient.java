@@ -232,7 +232,8 @@ public final class GeminiCoachClient {
                     vacatedSqs,
                     threatenedSqs,
                     false,
-                    null
+                    null,
+                    delta.pvUci()
             );
         } catch (Exception e) {
             throw new IOException("Dữ liệu JSON từ Gemini không đúng định dạng kế hoạch: " + e.getMessage(), e);

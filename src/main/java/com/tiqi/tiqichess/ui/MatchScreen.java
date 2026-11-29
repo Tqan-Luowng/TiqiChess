@@ -3,6 +3,8 @@ package com.tiqi.tiqichess.ui;
 import com.tiqi.tiqichess.analysis.LiveMoveEvaluator;
 import com.tiqi.tiqichess.analysis.MoveClassification;
 import com.tiqi.tiqichess.analysis.OpeningBook;
+import com.tiqi.tiqichess.analysis.SandboxAnalyzer;
+import com.tiqi.tiqichess.analysis.SandboxExplorer;
 import com.tiqi.tiqichess.app.AppSettings;
 import com.tiqi.tiqichess.app.GameService;
 import com.tiqi.tiqichess.coach.CoachAdvice;
@@ -10,11 +12,15 @@ import com.tiqi.tiqichess.core.Color;
 import com.tiqi.tiqichess.core.Fen;
 import com.tiqi.tiqichess.core.Game;
 import com.tiqi.tiqichess.core.Move;
+import com.tiqi.tiqichess.core.MoveGenerator;
 import com.tiqi.tiqichess.core.Piece;
 import com.tiqi.tiqichess.core.PieceType;
 import com.tiqi.tiqichess.core.PlayedMove;
+import com.tiqi.tiqichess.core.Position;
 import com.tiqi.tiqichess.core.Square;
 import com.tiqi.tiqichess.engine.BotLevel;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -25,6 +31,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
@@ -37,6 +44,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -96,11 +104,52 @@ public final class MatchScreen extends BorderPane {
     private final Label liveVerdictBadgeLbl = new Label();
     private final Label liveVerdictTextLbl = new Label();
 
-    private final Button askCoachBtn = new Button("Bật Gia sư AI (Hướng dẫn liên tục)");
+    private final Button askCoachBtn = new Button("Bật Gia sư AI");
+    private final Button sandboxToggleBtn = new Button("Thử biến");
     private final Button movesTabBtn = new Button("Biên bản");
     private final Button openingTabBtn = new Button("Khai cuộc");
     private final Button coachTabBtn = new Button("Gia sư AI");
     private RightTab activeTab = RightTab.MOVES;
+
+    private StackPane framedBoard;
+    private HBox tabTrack;
+    private StackPane tabBodySlot;
+    private HBox controlsRow;
+
+    // ---- Chế độ Thử biến / Giả định (What-If Sandbox — 100% Stockfish 19) ----
+    private boolean sandboxActive = false;
+    private boolean sandboxAnchoredBeforeBotMove = false;
+    private SandboxExplorer sandboxExplorer;
+    private SandboxAnalyzer.SandboxAnalysis latestSandboxAnalysis;
+
+    private final VBox sandboxPanel = new VBox(8);
+    private final Label sandboxAnchorLbl = new Label("Mốc: Thế cờ hiện tại");
+    private final Button sandboxBackBtn = new Button("Lùi");
+    private final Button sandboxForwardBtn = new Button("Tiến");
+    private final Button sandboxResetBtn = new Button("Về mốc");
+    private final Button sandboxBeforeBotBtn = new Button("Thử nước Bot");
+    private final Label sandboxBranchLbl = new Label();
+    private final Label sandboxEvalPill = new Label("0.0");
+    private final ProgressBar sandboxBalanceBar = new ProgressBar(0.5);
+    private final ProgressIndicator sandboxThinkingSpinner = new ProgressIndicator();
+    private final Button sandboxStopPlaybackBtn = new Button("Dừng chiếu");
+    private final Label sandboxVerdictTitleLbl = new Label("Đang phân tích bằng Stockfish 19...");
+    private final Label sandboxSummaryLbl = new Label();
+    private final Label sandboxDetailLbl = new Label();
+    private final VBox sandboxPvListBox = new VBox(6);
+
+    // ---- Trình chiếu biến (Animated PV Playback trên BoardView) ----
+    private record PvPlaybackStep(Position posAfter, Move move) {
+    }
+
+    private Timeline pvPlaybackTimeline;
+    private boolean pvPlaybackRunning = false;
+    private Position pvOriginPos;
+    private Square pvOriginLastFrom;
+    private Square pvOriginLastTo;
+    private boolean pvOriginInteractive;
+    private Color pvOriginAllowedColor;
+    private CoachBoardOverlay pvOriginOverlay;
 
     private final ObservableList<MovePairRow> moveRows = FXCollections.observableArrayList();
     private final TableView<MovePairRow> moveTable = new TableView<>(moveRows);
@@ -243,14 +292,19 @@ public final class MatchScreen extends BorderPane {
         bottomStrip.setPadding(new Insets(8, 12, 8, 12));
 
         boardView.setOnMoveChosen(this::handleUserMoveChosen);
-        StackPane framedBoard = new StackPane(boardView);
+        framedBoard = new StackPane(boardView);
         framedBoard.getStyleClass().add("board-frame");
         framedBoard.setMaxSize(BoardView.BOARD_PX + 20, BoardView.BOARD_PX + 20);
 
-        VBox boardColumn = new VBox(UiMetrics.GAP_SM, topStrip, framedBoard, bottomStrip);
+        Label annotationHintLbl = new Label("Chuột phải kéo để vẽ mũi tên (Ctrl: xanh lá · Shift: đỏ · Alt: xanh lam) · Nhấp chuột trái để xóa");
+        annotationHintLbl.setStyle("-fx-text-fill: #8d8578; -fx-font-size: 11px;");
+        annotationHintLbl.setMaxWidth(BoardView.BOARD_PX + 20);
+        annotationHintLbl.setAlignment(Pos.CENTER);
+
+        VBox boardColumn = new VBox(UiMetrics.GAP_SM, topStrip, framedBoard, bottomStrip, annotationHintLbl);
         boardColumn.setAlignment(Pos.CENTER);
 
-        // ---- Cột HUD phải (Thanh chấm nước trực tiếp + 3 Tab: Biên bản / Khai cuộc / Gia sư AI) ----
+        // ---- Cột HUD phải (Thanh chấm nước trực tiếp + 3 Tab: Biên bản / Khai cuộc / Gia sư AI + Chế độ Thử biến) ----
         turnStatusLbl.setWrapText(true);
         turnStatusLbl.getStyleClass().add("turn-status-lbl");
 
@@ -263,18 +317,31 @@ public final class MatchScreen extends BorderPane {
         liveVerdictStrip.setVisible(false);
         liveVerdictStrip.setManaged(false);
 
-        askCoachBtn.setGraphicTextGap(8);
+        askCoachBtn.setGraphicTextGap(7);
         askCoachBtn.setMaxWidth(Double.MAX_VALUE);
-        askCoachBtn.setPadding(new Insets(9, 14, 9, 14));
+        askCoachBtn.setPadding(new Insets(9, 12, 9, 12));
+        HBox.setHgrow(askCoachBtn, Priority.ALWAYS);
         TactileMotion.installButtonPhysics(askCoachBtn, settings);
         askCoachBtn.setOnAction(e -> toggleContinuousCoach());
         syncCoachToggleButtonVisuals();
+
+        sandboxToggleBtn.getStyleClass().add("btn-secondary");
+        sandboxToggleBtn.setGraphic(GameIcons.of(GameIcons.Name.BRANCH, 14, "#8ec5eb"));
+        sandboxToggleBtn.setGraphicTextGap(6);
+        sandboxToggleBtn.setMinWidth(Region.USE_PREF_SIZE);
+        sandboxToggleBtn.setPadding(new Insets(9, 12, 9, 12));
+        sandboxToggleBtn.setTooltip(new Tooltip("Bật chế độ Thử biến / Giả định: tự do đi cả quân mình & Bot kèm phân tích thuần Stockfish 19"));
+        TactileMotion.installButtonPhysics(sandboxToggleBtn, settings);
+        sandboxToggleBtn.setOnAction(e -> toggleSandboxMode());
+
+        HBox actionRow = new HBox(8, askCoachBtn, sandboxToggleBtn);
+        actionRow.setAlignment(Pos.CENTER);
 
         setupTabButton(movesTabBtn, GameIcons.Name.HISTORY, "#c8c0b2", RightTab.MOVES);
         setupTabButton(openingTabBtn, GameIcons.Name.BOOK, "#c9b8fb", RightTab.OPENING);
         setupTabButton(coachTabBtn, GameIcons.Name.SPARKLES, "#d49b38", RightTab.COACH);
 
-        HBox tabTrack = new HBox(4, movesTabBtn, openingTabBtn, coachTabBtn);
+        tabTrack = new HBox(4, movesTabBtn, openingTabBtn, coachTabBtn);
         tabTrack.getStyleClass().add("segment-track");
 
         TableColumn<MovePairRow, String> numCol = new TableColumn<>("#");
@@ -308,11 +375,13 @@ public final class MatchScreen extends BorderPane {
         coachScrollPane.setFitToWidth(true);
         VBox.setVgrow(coachScrollPane, Priority.ALWAYS);
 
-        StackPane tabBodySlot = new StackPane(moveTable, openingScrollPane, coachScrollPane);
+        tabBodySlot = new StackPane(moveTable, openingScrollPane, coachScrollPane);
         VBox.setVgrow(tabBodySlot, Priority.ALWAYS);
         renderCoachPanelIdle();
         refreshOpeningPanel();
         switchRightTab(RightTab.MOVES);
+
+        buildSandboxPanel();
 
         undoBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
         undoBtn.setGraphic(GameIcons.of(GameIcons.Name.UNDO, 14, "#e8be6c"));
@@ -346,7 +415,7 @@ public final class MatchScreen extends BorderPane {
         TactileMotion.installButtonPhysics(resignBtn, settings);
         resignBtn.setOnAction(e -> handleResign());
 
-        HBox controlsRow = new HBox(8, undoBtn, flipBtn, offerDrawBtn, resignBtn);
+        controlsRow = new HBox(8, undoBtn, flipBtn, offerDrawBtn, resignBtn);
         controlsRow.setAlignment(Pos.CENTER);
 
         gameOverTitleLbl.getStyleClass().add("gameover-title");
@@ -393,9 +462,10 @@ public final class MatchScreen extends BorderPane {
         VBox rightPanel = new VBox(UiMetrics.GAP_SM,
                 turnStatusLbl,
                 liveVerdictStrip,
-                askCoachBtn,
+                actionRow,
                 tabTrack,
                 tabBodySlot,
+                sandboxPanel,
                 controlsRow,
                 gameOverCard
         );
@@ -441,6 +511,10 @@ public final class MatchScreen extends BorderPane {
     }
 
     public void startNewMatch(BotLevel botLevel, Color playerColor, boolean devTwoPlayer) {
+        stopPvPlayback(false);
+        if (sandboxActive) {
+            exitSandboxModeInternal(false);
+        }
         this.lastBotLevel = botLevel;
         this.lastPlayerColor = playerColor;
         this.lastDevTwoPlayer = devTwoPlayer;
@@ -463,6 +537,7 @@ public final class MatchScreen extends BorderPane {
         }
 
         boardView.clearCoachOverlay();
+        boardView.clearUserAnnotations();
         boardView.clearMoveClassificationBadge();
         hideLiveVerdictStrip();
         syncCoachToggleButtonVisuals();
@@ -618,7 +693,7 @@ public final class MatchScreen extends BorderPane {
                         return;
                     }
                     GameService.MatchSession live = gameService.getCurrentSession();
-                    if (live != expectedSession || !live.game().getMoves().contains(humanMove)) {
+                    if (sandboxActive || live != expectedSession || !live.game().getMoves().contains(humanMove)) {
                         return;
                     }
                     LiveMoveEvaluator.LiveMoveVerdict verdict = verdictOpt.get();
@@ -688,11 +763,11 @@ public final class MatchScreen extends BorderPane {
         askCoachBtn.getStyleClass().removeAll("btn-cta", "btn-coach-active");
         if (active) {
             askCoachBtn.getStyleClass().add("btn-coach-active");
-            askCoachBtn.setText("Tắt Gia sư AI (Đang hướng dẫn trực tiếp)");
+            askCoachBtn.setText("Tắt Gia sư AI");
             askCoachBtn.setGraphic(GameIcons.of(GameIcons.Name.POWER, 15, "#8de4b5"));
         } else {
             askCoachBtn.getStyleClass().add("btn-cta");
-            askCoachBtn.setText("Bật Gia sư AI (Hướng dẫn liên tục)");
+            askCoachBtn.setText("Bật Gia sư AI");
             askCoachBtn.setGraphic(GameIcons.of(GameIcons.Name.COMPASS, 15, "#12110f"));
         }
     }
@@ -918,7 +993,7 @@ public final class MatchScreen extends BorderPane {
                 overlayVisible ? GameIcons.Name.EYE_OFF : GameIcons.Name.EYE, 13, "#c8c0b2"
         ));
         toggleOverlayBtn.setGraphicTextGap(5);
-        toggleOverlayBtn.setPadding(new Insets(4, 9, 4, 9));
+        toggleOverlayBtn.setPadding(new Insets(4, 8, 4, 8));
         toggleOverlayBtn.setTooltip(new Tooltip("Bật/tắt mũi tên kế hoạch (xanh lá), phản công đối thủ (hồng) và bước kế tiếp (xanh lam)"));
         toggleOverlayBtn.setOnAction(e -> {
             overlayVisible = !overlayVisible;
@@ -930,6 +1005,30 @@ public final class MatchScreen extends BorderPane {
             renderCoachAdviceCard(advice);
         });
 
+        List<String> previewUcis = advice.playbackUciMoves();
+        Button previewPvBtn = new Button(pvPlaybackRunning ? "Dừng" : "Xem biến");
+        previewPvBtn.getStyleClass().add("btn-secondary");
+        previewPvBtn.setGraphic(GameIcons.of(
+                pvPlaybackRunning ? GameIcons.Name.STOP : GameIcons.Name.PLAY,
+                12,
+                pvPlaybackRunning ? "#fca5a5" : "#8de4b5"
+        ));
+        previewPvBtn.setGraphicTextGap(4);
+        previewPvBtn.setPadding(new Insets(4, 8, 4, 8));
+        previewPvBtn.setDisable(previewUcis.isEmpty() || botThinking);
+        previewPvBtn.setTooltip(new Tooltip("Chạy hoạt ảnh mô phỏng chuỗi nước đi gợi ý trực tiếp trên bàn cờ"));
+        previewPvBtn.setOnAction(e -> {
+            if (pvPlaybackRunning) {
+                stopPvPlayback(true);
+            } else {
+                GameService.MatchSession live = gameService.getCurrentSession();
+                if (live != null && !botThinking) {
+                    Position origin = advice.requestFen() != null ? Fen.parse(advice.requestFen()) : live.game().getPosition();
+                    startPvPlayback(origin, previewUcis);
+                }
+            }
+        });
+
         Button refreshHintBtn = new Button();
         refreshHintBtn.getStyleClass().add("btn-secondary");
         refreshHintBtn.setGraphic(GameIcons.of(GameIcons.Name.REFRESH, 13, "#c8c0b2"));
@@ -937,18 +1036,7 @@ public final class MatchScreen extends BorderPane {
         refreshHintBtn.setTooltip(new Tooltip("Phân tích lại kế hoạch tác chiến ở lượt này"));
         refreshHintBtn.setOnAction(e -> requestCoachHint(true));
 
-        Button stopCoachBtn = new Button("Tắt");
-        stopCoachBtn.getStyleClass().add("btn-secondary");
-        stopCoachBtn.setGraphic(GameIcons.of(GameIcons.Name.POWER, 12, "#fca5a5"));
-        stopCoachBtn.setGraphicTextGap(4);
-        stopCoachBtn.setPadding(new Insets(4, 8, 4, 8));
-        stopCoachBtn.setTooltip(new Tooltip("Tắt chế độ Gia sư AI hướng dẫn liên tục"));
-        stopCoachBtn.setOnAction(e -> disableContinuousCoach());
-
-        HBox topRow = new HBox(6, movePill, evalChip, spacer, toggleOverlayBtn, refreshHintBtn);
-        if (coachRequestGate.isContinuousMode()) {
-            topRow.getChildren().add(stopCoachBtn);
-        }
+        HBox topRow = new HBox(6, movePill, evalChip, spacer, previewPvBtn, toggleOverlayBtn, refreshHintBtn);
         topRow.setAlignment(Pos.CENTER_LEFT);
 
         // Hàng 2: Nhãn Loại kế hoạch & Mặt trận trọng tâm
@@ -1035,6 +1123,10 @@ public final class MatchScreen extends BorderPane {
     }
 
     public boolean confirmAbandonActiveRankedGame() {
+        stopPvPlayback(false);
+        if (sandboxActive) {
+            exitSandboxModeInternal(false);
+        }
         GameService.MatchSession s = gameService.getCurrentSession();
         if (s == null || s.devTwoPlayer() || s.game().isOver() || s.game().getMoves().isEmpty()) {
             return true;
@@ -1055,6 +1147,14 @@ public final class MatchScreen extends BorderPane {
     }
 
     private void handleUserMoveChosen(Move move) {
+        if (pvPlaybackRunning) {
+            stopPvPlayback(true);
+            return;
+        }
+        if (sandboxActive) {
+            handleSandboxMoveChosen(move);
+            return;
+        }
         GameService.MatchSession session = gameService.getCurrentSession();
         if (session == null || botThinking || session.game().isOver()) {
             return;
@@ -1100,6 +1200,7 @@ public final class MatchScreen extends BorderPane {
         if (session == null || session.devTwoPlayer() || session.game().isOver()) {
             return;
         }
+        stopPvPlayback(false);
         botThinking = true;
         // Chỉ khóa tương tác và bật biểu tượng suy nghĩ, KHÔNG gọi lại setPositionState để giữ trọn hoạt ảnh lướt vừa đi của người chơi
         boardView.setInteractive(false, session.playerColor());
@@ -1111,6 +1212,7 @@ public final class MatchScreen extends BorderPane {
             if (gameService.getCurrentSession() != session) {
                 return;
             }
+            stopPvPlayback(false);
             botThinking = false;
             if (error != null || (played == null && !session.game().isOver())) {
                 Throwable cause = (error != null && error.getCause() != null) ? error.getCause() : error;
@@ -1144,6 +1246,11 @@ public final class MatchScreen extends BorderPane {
     }
 
     public void requestUndoStep() {
+        if (sandboxActive) {
+            handleSandboxStepBack();
+            return;
+        }
+        stopPvPlayback(false);
         GameService.MatchSession session = gameService.getCurrentSession();
         if (session == null || botThinking || !gameService.canUndoCurrentMatch()) {
             return;
@@ -1191,9 +1298,10 @@ public final class MatchScreen extends BorderPane {
 
     private void handleOfferDraw() {
         GameService.MatchSession session = gameService.getCurrentSession();
-        if (session == null || botThinking || session.game().isOver()) {
+        if (session == null || botThinking || sandboxActive || session.game().isOver()) {
             return;
         }
+        stopPvPlayback(false);
         offerDrawBtn.setDisable(true);
         turnStatusLbl.setText("Đang gửi lời đề nghị hòa cho Bot...");
         gameService.offerDrawToBotAsync().whenComplete((accepted, err) -> Platform.runLater(() -> {
@@ -1213,9 +1321,10 @@ public final class MatchScreen extends BorderPane {
 
     private void handleResign() {
         GameService.MatchSession session = gameService.getCurrentSession();
-        if (session == null || botThinking || session.game().isOver()) {
+        if (session == null || botThinking || sandboxActive || session.game().isOver()) {
             return;
         }
+        stopPvPlayback(false);
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Xin thua");
         confirm.setHeaderText("Bạn muốn xin thua ván này?");
@@ -1230,17 +1339,19 @@ public final class MatchScreen extends BorderPane {
     private void updateActionAvailability(GameService.MatchSession session) {
         if (session == null) {
             askCoachBtn.setDisable(true);
+            sandboxToggleBtn.setDisable(true);
             undoBtn.setDisable(true);
             resignBtn.setDisable(true);
             offerDrawBtn.setDisable(true);
             return;
         }
         Game game = session.game();
-        // Luôn cho phép người chơi Bật hoặc Tắt chế độ Gia sư AI bất cứ lúc nào khi ván chưa kết thúc
-        askCoachBtn.setDisable(game.isOver());
-        undoBtn.setDisable(botThinking || !gameService.canUndoCurrentMatch());
-        resignBtn.setDisable(botThinking || game.isOver());
-        offerDrawBtn.setDisable(botThinking || game.isOver());
+        // Trong chế độ Thử biến tạm khóa nút Gia sư AI để tránh xung đột hiển thị; nút Thử biến luôn bấm được để bật/tắt (trừ lúc Bot đang nghĩ)
+        askCoachBtn.setDisable(game.isOver() || sandboxActive);
+        sandboxToggleBtn.setDisable(botThinking);
+        undoBtn.setDisable(botThinking || sandboxActive || !gameService.canUndoCurrentMatch());
+        resignBtn.setDisable(botThinking || sandboxActive || game.isOver());
+        offerDrawBtn.setDisable(botThinking || sandboxActive || game.isOver());
     }
 
     private void updateUiFromSession(boolean animateGlide) {
@@ -1387,6 +1498,625 @@ public final class MatchScreen extends BorderPane {
             iv.setPreserveRatio(true);
             iv.setSmooth(false);
             box.getChildren().add(iv);
+        }
+    }
+
+    // ---- Chế độ Thử biến / Giả định (What-If Sandbox Mode — 100% Stockfish 19) ----
+
+    private void buildSandboxPanel() {
+        Label bannerTitle = new Label("CHẾ ĐỘ THỬ BIẾN · STOCKFISH 19");
+        bannerTitle.setStyle("-fx-text-fill: #8ec5eb; -fx-font-weight: bold; -fx-font-size: 11.5px;");
+
+        sandboxAnchorLbl.getStyleClass().add("coach-headline");
+        sandboxAnchorLbl.setWrapText(true);
+
+        Label bannerHint = new Label("Tự do kéo cả quân Trắng & Đen để kiểm chứng — không ảnh hưởng ván đấu thật.");
+        bannerHint.getStyleClass().add("muted-text");
+        bannerHint.setWrapText(true);
+
+        VBox bannerBox = new VBox(3, bannerTitle, sandboxAnchorLbl, bannerHint);
+        bannerBox.getStyleClass().add("sandbox-banner");
+
+        sandboxBackBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        sandboxBackBtn.setGraphic(GameIcons.of(GameIcons.Name.CHEVRON_LEFT, 13, "#c8c0b2"));
+        sandboxBackBtn.setGraphicTextGap(4);
+        sandboxBackBtn.setMinWidth(Region.USE_PREF_SIZE);
+        sandboxBackBtn.setTooltip(new Tooltip("Lùi lại 1 nước thử (Ctrl + Z)"));
+        TactileMotion.installButtonPhysics(sandboxBackBtn, settings);
+        sandboxBackBtn.setOnAction(e -> handleSandboxStepBack());
+
+        sandboxForwardBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        sandboxForwardBtn.setGraphic(GameIcons.of(GameIcons.Name.CHEVRON_RIGHT, 13, "#c8c0b2"));
+        sandboxForwardBtn.setGraphicTextGap(4);
+        sandboxForwardBtn.setMinWidth(Region.USE_PREF_SIZE);
+        sandboxForwardBtn.setTooltip(new Tooltip("Tiến tới nước thử tiếp theo"));
+        TactileMotion.installButtonPhysics(sandboxForwardBtn, settings);
+        sandboxForwardBtn.setOnAction(e -> handleSandboxStepForward());
+
+        sandboxResetBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        sandboxResetBtn.setGraphic(GameIcons.of(GameIcons.Name.SKIP_BACK, 13, "#c8c0b2"));
+        sandboxResetBtn.setGraphicTextGap(4);
+        sandboxResetBtn.setMinWidth(Region.USE_PREF_SIZE);
+        sandboxResetBtn.setTooltip(new Tooltip("Đưa bàn cờ về mốc bắt đầu thử biến"));
+        TactileMotion.installButtonPhysics(sandboxResetBtn, settings);
+        sandboxResetBtn.setOnAction(e -> handleSandboxResetToAnchor());
+
+        sandboxBeforeBotBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        sandboxBeforeBotBtn.setGraphic(GameIcons.of(GameIcons.Name.UNDO, 13, "#8ec5eb"));
+        sandboxBeforeBotBtn.setGraphicTextGap(4);
+        sandboxBeforeBotBtn.setMinWidth(Region.USE_PREF_SIZE);
+        sandboxBeforeBotBtn.setTooltip(new Tooltip("Lùi mốc về ngay trước nước Bot vừa đi để tự tay cầm quân Bot kiểm chứng"));
+        TactileMotion.installButtonPhysics(sandboxBeforeBotBtn, settings);
+        sandboxBeforeBotBtn.setOnAction(e -> toggleSandboxBotAnchor());
+
+        HBox navRow = new HBox(6, sandboxBackBtn, sandboxForwardBtn, sandboxResetBtn, sandboxBeforeBotBtn);
+        navRow.setAlignment(Pos.CENTER_LEFT);
+
+        sandboxBranchLbl.getStyleClass().add("sandbox-branch-strip");
+        sandboxBranchLbl.setWrapText(true);
+        sandboxBranchLbl.setMaxWidth(Double.MAX_VALUE);
+
+        sandboxEvalPill.getStyleClass().add("sandbox-eval-pill");
+        sandboxBalanceBar.getStyleClass().add("sandbox-balance-bar");
+        sandboxBalanceBar.setPrefHeight(10);
+        sandboxBalanceBar.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(sandboxBalanceBar, Priority.ALWAYS);
+
+        sandboxThinkingSpinner.setPrefSize(15, 15);
+        sandboxThinkingSpinner.setMinSize(15, 15);
+        sandboxThinkingSpinner.setMaxSize(15, 15);
+        sandboxThinkingSpinner.setVisible(false);
+
+        sandboxStopPlaybackBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        sandboxStopPlaybackBtn.setGraphic(GameIcons.of(GameIcons.Name.STOP, 11, "#fca5a5"));
+        sandboxStopPlaybackBtn.setGraphicTextGap(4);
+        sandboxStopPlaybackBtn.setVisible(false);
+        sandboxStopPlaybackBtn.setManaged(false);
+        sandboxStopPlaybackBtn.setOnAction(e -> stopPvPlayback(true));
+
+        HBox evalRow = new HBox(8, sandboxEvalPill, sandboxBalanceBar, sandboxThinkingSpinner, sandboxStopPlaybackBtn);
+        evalRow.setAlignment(Pos.CENTER_LEFT);
+
+        sandboxVerdictTitleLbl.getStyleClass().add("coach-headline");
+        sandboxVerdictTitleLbl.setWrapText(true);
+
+        sandboxSummaryLbl.getStyleClass().add("coach-body");
+        sandboxSummaryLbl.setWrapText(true);
+
+        sandboxDetailLbl.getStyleClass().add("muted-text");
+        sandboxDetailLbl.setWrapText(true);
+
+        VBox verdictCard = new VBox(5, evalRow, sandboxVerdictTitleLbl, sandboxSummaryLbl, sandboxDetailLbl);
+        verdictCard.getStyleClass().add("coach-card-section");
+
+        Label pvHeading = new Label("Top 3 biến Stockfish 19 (bấm Xem để chạy thử hoặc Đi thử)");
+        pvHeading.setStyle("-fx-text-fill: #8ec5eb; -fx-font-weight: bold; -fx-font-size: 11.5px;");
+
+        sandboxPvListBox.setPadding(new Insets(2, 4, 2, 0));
+        ScrollPane pvScroll = new ScrollPane(sandboxPvListBox);
+        pvScroll.setFitToWidth(true);
+        VBox.setVgrow(pvScroll, Priority.ALWAYS);
+
+        Button sandboxFlipBtn = new Button("Xoay bàn");
+        sandboxFlipBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        sandboxFlipBtn.setGraphic(GameIcons.of(GameIcons.Name.FLIP, 13, "#c8c0b2"));
+        sandboxFlipBtn.setGraphicTextGap(5);
+        sandboxFlipBtn.setMinWidth(Region.USE_PREF_SIZE);
+        TactileMotion.installButtonPhysics(sandboxFlipBtn, settings);
+        sandboxFlipBtn.setOnAction(e -> {
+            boardView.toggleFlipped();
+            refreshPlayerStrips();
+        });
+
+        Button sandboxExitBtn = new Button("Quay lại ván đấu thật");
+        sandboxExitBtn.getStyleClass().add("btn-primary");
+        sandboxExitBtn.setGraphic(GameIcons.of(GameIcons.Name.ARROW_LEFT, 14, "#f3efe6"));
+        sandboxExitBtn.setGraphicTextGap(6);
+        sandboxExitBtn.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(sandboxExitBtn, Priority.ALWAYS);
+        TactileMotion.installButtonPhysics(sandboxExitBtn, settings);
+        sandboxExitBtn.setOnAction(e -> exitSandboxMode());
+
+        HBox bottomRow = new HBox(8, sandboxFlipBtn, sandboxExitBtn);
+        bottomRow.setAlignment(Pos.CENTER);
+
+        sandboxPanel.getChildren().addAll(bannerBox, navRow, sandboxBranchLbl, verdictCard, pvHeading, pvScroll, bottomRow);
+        VBox.setVgrow(sandboxPanel, Priority.ALWAYS);
+        sandboxPanel.setVisible(false);
+        sandboxPanel.setManaged(false);
+    }
+
+    private void toggleSandboxMode() {
+        if (sandboxActive) {
+            exitSandboxMode();
+        } else {
+            enterSandboxMode(false);
+        }
+    }
+
+    private void toggleSandboxBotAnchor() {
+        if (!sandboxActive) {
+            enterSandboxMode(true);
+            return;
+        }
+        enterSandboxMode(!sandboxAnchoredBeforeBotMove);
+    }
+
+    private PlayedMove findLastBotOrOpponentMove(GameService.MatchSession session) {
+        if (session == null) {
+            return null;
+        }
+        List<PlayedMove> moves = session.game().getMoves();
+        if (moves.isEmpty()) {
+            return null;
+        }
+        if (session.devTwoPlayer()) {
+            return moves.getLast();
+        }
+        for (int i = moves.size() - 1; i >= 0; i--) {
+            PlayedMove pm = moves.get(i);
+            if (pm.side() != session.playerColor()) {
+                return pm;
+            }
+        }
+        return null;
+    }
+
+    private void enterSandboxMode(boolean beforeLastBotMove) {
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null || botThinking) {
+            return;
+        }
+        stopPvPlayback(false);
+
+        PlayedMove botMove = findLastBotOrOpponentMove(session);
+        boolean useBeforeBot = beforeLastBotMove && botMove != null;
+
+        Position anchorPos;
+        String anchorLabel;
+        Square anchorFrom = null;
+        Square anchorTo = null;
+        if (useBeforeBot) {
+            anchorPos = Fen.parse(botMove.fenBefore());
+            anchorLabel = "Mốc: Trước nước " + botMove.side().getVietnameseName()
+                    + " vừa đi (" + botMove.san() + ") — kéo thử quân của đối thủ!";
+        } else {
+            anchorPos = session.game().getPosition().copy();
+            PlayedMove last = session.game().getLastMove();
+            if (last != null) {
+                anchorFrom = last.move().from();
+                anchorTo = last.move().to();
+            }
+            anchorLabel = "Mốc: Thế cờ hiện tại (nước " + ((session.game().getMoves().size() / 2) + 1) + ")";
+        }
+
+        this.sandboxActive = true;
+        this.sandboxAnchoredBeforeBotMove = useBeforeBot;
+        this.sandboxExplorer = new SandboxExplorer(anchorPos, anchorLabel);
+        this.latestSandboxAnalysis = null;
+
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        hideLiveVerdictStrip();
+
+        framedBoard.getStyleClass().removeAll("board-frame", "board-frame-sandbox");
+        framedBoard.getStyleClass().add("board-frame-sandbox");
+
+        sandboxToggleBtn.getStyleClass().removeAll("btn-secondary", "btn-sandbox-active");
+        sandboxToggleBtn.getStyleClass().add("btn-sandbox-active");
+        sandboxToggleBtn.setText("Thoát Thử biến");
+        sandboxToggleBtn.setGraphic(GameIcons.of(GameIcons.Name.STOP, 13, "#93cef8"));
+
+        setRegularRightPanelVisible(false);
+        sandboxPanel.setVisible(true);
+        sandboxPanel.setManaged(true);
+
+        boardView.setInteractive(true, null);
+        boardView.setPositionState(anchorPos, anchorFrom, anchorTo, false);
+
+        syncSandboxUiState(session);
+        updateActionAvailability(session);
+        requestSandboxAnalysis();
+    }
+
+    private void exitSandboxMode() {
+        exitSandboxModeInternal(true);
+    }
+
+    private void exitSandboxModeInternal(boolean restoreLiveBoard) {
+        stopPvPlayback(false);
+        this.sandboxActive = false;
+        this.sandboxAnchoredBeforeBotMove = false;
+        this.sandboxExplorer = null;
+        this.latestSandboxAnalysis = null;
+
+        framedBoard.getStyleClass().removeAll("board-frame", "board-frame-sandbox");
+        framedBoard.getStyleClass().add("board-frame");
+
+        sandboxToggleBtn.getStyleClass().removeAll("btn-secondary", "btn-sandbox-active");
+        sandboxToggleBtn.getStyleClass().add("btn-secondary");
+        sandboxToggleBtn.setText("Thử biến");
+        sandboxToggleBtn.setGraphic(GameIcons.of(GameIcons.Name.BRANCH, 14, "#8ec5eb"));
+
+        sandboxPanel.setVisible(false);
+        sandboxPanel.setManaged(false);
+        setRegularRightPanelVisible(true);
+
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+
+        if (restoreLiveBoard) {
+            updateUiFromSession(false);
+            if (overlayVisible && activeAdvice != null) {
+                GameService.MatchSession live = gameService.getCurrentSession();
+                if (live != null && activeAdvice.isApplicableToFen(live.game().getPosition().toFen())) {
+                    boardView.setCoachOverlay(CoachBoardOverlay.fromAdvice(activeAdvice));
+                }
+            }
+        }
+    }
+
+    private void setRegularRightPanelVisible(boolean visible) {
+        tabTrack.setVisible(visible);
+        tabTrack.setManaged(visible);
+        tabBodySlot.setVisible(visible);
+        tabBodySlot.setManaged(visible);
+        controlsRow.setVisible(visible);
+        controlsRow.setManaged(visible);
+    }
+
+    private void handleSandboxMoveChosen(Move move) {
+        if (!sandboxActive || sandboxExplorer == null) {
+            return;
+        }
+        SandboxExplorer.SandboxStep step = sandboxExplorer.playMove(move);
+        if (step == null) {
+            return;
+        }
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        gameService.getSoundEffects().playMoveSelf();
+        boardView.setPositionState(sandboxExplorer.getCurrentPosition(), step.move().from(), step.move().to(), true);
+        syncSandboxUiState(gameService.getCurrentSession());
+        requestSandboxAnalysis();
+    }
+
+    private void applySandboxUciMove(String uci) {
+        if (!sandboxActive || sandboxExplorer == null || uci == null || uci.isBlank()) {
+            return;
+        }
+        stopPvPlayback(false);
+        SandboxExplorer.SandboxStep step = sandboxExplorer.playUci(uci);
+        if (step == null) {
+            return;
+        }
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        gameService.getSoundEffects().playMoveSelf();
+        boardView.setPositionState(sandboxExplorer.getCurrentPosition(), step.move().from(), step.move().to(), true);
+        syncSandboxUiState(gameService.getCurrentSession());
+        requestSandboxAnalysis();
+    }
+
+    private void handleSandboxStepBack() {
+        if (!sandboxActive || sandboxExplorer == null || !sandboxExplorer.canStepBack()) {
+            return;
+        }
+        stopPvPlayback(false);
+        SandboxExplorer.SandboxStep undone = sandboxExplorer.stepBack();
+        SandboxExplorer.SandboxStep prev = sandboxExplorer.getLastPlayedStep();
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        List<TactileMotion.GlideSegment> reverse = undone != null
+                ? List.of(new TactileMotion.GlideSegment(undone.move().to(), undone.move().from()))
+                : List.of();
+        boardView.setPositionStateWithReverseGlides(
+                sandboxExplorer.getCurrentPosition(),
+                prev != null ? prev.move().from() : null,
+                prev != null ? prev.move().to() : null,
+                reverse
+        );
+        syncSandboxUiState(gameService.getCurrentSession());
+        requestSandboxAnalysis();
+    }
+
+    private void handleSandboxStepForward() {
+        if (!sandboxActive || sandboxExplorer == null || !sandboxExplorer.canStepForward()) {
+            return;
+        }
+        stopPvPlayback(false);
+        SandboxExplorer.SandboxStep redone = sandboxExplorer.stepForward();
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        if (redone != null) {
+            gameService.getSoundEffects().playMoveSelf();
+            boardView.setPositionState(
+                    sandboxExplorer.getCurrentPosition(),
+                    redone.move().from(),
+                    redone.move().to(),
+                    true
+            );
+        }
+        syncSandboxUiState(gameService.getCurrentSession());
+        requestSandboxAnalysis();
+    }
+
+    private void handleSandboxResetToAnchor() {
+        if (!sandboxActive || sandboxExplorer == null) {
+            return;
+        }
+        stopPvPlayback(false);
+        sandboxExplorer.resetToAnchor();
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        boardView.setPositionState(sandboxExplorer.getCurrentPosition(), null, null, false);
+        syncSandboxUiState(gameService.getCurrentSession());
+        requestSandboxAnalysis();
+    }
+
+    private void syncSandboxUiState(GameService.MatchSession session) {
+        if (sandboxExplorer == null) {
+            return;
+        }
+        Position cur = sandboxExplorer.getCurrentPosition();
+        turnStatusLbl.setText("Thử biến · Lượt " + cur.getSideToMove().getVietnameseName()
+                + " (cầm tự do cả 2 bên)");
+        sandboxAnchorLbl.setText(sandboxExplorer.getAnchorLabel());
+        sandboxBranchLbl.setText(sandboxExplorer.formatBranchNotation());
+        sandboxBackBtn.setDisable(!sandboxExplorer.canStepBack());
+        sandboxForwardBtn.setDisable(!sandboxExplorer.canStepForward());
+        sandboxResetBtn.setDisable(!sandboxExplorer.canStepBack());
+
+        PlayedMove botMove = findLastBotOrOpponentMove(session);
+        sandboxBeforeBotBtn.setDisable(botMove == null);
+        if (sandboxAnchoredBeforeBotMove) {
+            sandboxBeforeBotBtn.setText("Về hiện tại");
+        } else {
+            sandboxBeforeBotBtn.setText("Thử nước Bot");
+        }
+    }
+
+    private void requestSandboxAnalysis() {
+        if (!sandboxActive || sandboxExplorer == null) {
+            return;
+        }
+        Position pos = sandboxExplorer.getCurrentPosition();
+        SandboxExplorer.SandboxStep lastStep = sandboxExplorer.getLastPlayedStep();
+        sandboxThinkingSpinner.setVisible(true);
+        sandboxVerdictTitleLbl.setText("Stockfish 19 đang tính 3 biến mạnh nhất...");
+
+        gameService.getSandboxAnalyzer()
+                .analyzeAsync(pos, lastStep)
+                .whenComplete((analysis, err) -> Platform.runLater(() -> {
+                    if (!sandboxActive || sandboxExplorer == null) {
+                        return;
+                    }
+                    if (err != null) {
+                        sandboxThinkingSpinner.setVisible(false);
+                        sandboxVerdictTitleLbl.setText("Không chạy được phân tích Stockfish");
+                        Throwable cause = err.getCause() != null ? err.getCause() : err;
+                        sandboxSummaryLbl.setText(cause != null ? cause.getMessage() : "Lỗi không xác định");
+                        return;
+                    }
+                    if (analysis == null || analysis.requestId() != gameService.getSandboxAnalyzer().currentRequestId()) {
+                        return;
+                    }
+                    renderSandboxAnalysis(analysis);
+                }));
+    }
+
+    private void renderSandboxAnalysis(SandboxAnalyzer.SandboxAnalysis analysis) {
+        this.latestSandboxAnalysis = analysis;
+        sandboxThinkingSpinner.setVisible(false);
+        sandboxEvalPill.setText(analysis.evalBadge());
+        sandboxBalanceBar.setProgress(Math.clamp(analysis.whiteWinPct() / 100.0, 0.04, 0.96));
+
+        sandboxVerdictTitleLbl.setText(analysis.verdictTitle());
+        sandboxSummaryLbl.setText(analysis.tacticalSummary());
+        boolean hasDetail = analysis.detailNote() != null && !analysis.detailNote().isBlank();
+        sandboxDetailLbl.setText(hasDetail ? analysis.detailNote() : "");
+        sandboxDetailLbl.setVisible(hasDetail);
+        sandboxDetailLbl.setManaged(hasDetail);
+
+        // Hiển thị huy hiệu phân loại nước vừa đi thử nếu có
+        SandboxExplorer.SandboxStep lastStep = sandboxExplorer != null ? sandboxExplorer.getLastPlayedStep() : null;
+        if (!pvPlaybackRunning && analysis.testedMoveClass() != null && lastStep != null) {
+            boardView.showMoveClassificationBadge(lastStep.move().to(), analysis.testedMoveClass());
+        } else if (!pvPlaybackRunning) {
+            boardView.clearMoveClassificationBadge();
+        }
+
+        // Vẽ mũi tên Stockfish top #1 (xanh lá) và #2 (xanh lam nét đứt) lên bàn cờ
+        if (!pvPlaybackRunning) {
+            CoachBoardOverlay overlay = buildSandboxOverlay(analysis.lines());
+            if (overlay != null) {
+                boardView.setCoachOverlay(overlay);
+            } else {
+                boardView.clearCoachOverlay();
+            }
+        }
+
+        sandboxPvListBox.getChildren().clear();
+        if (analysis.lines().isEmpty()) {
+            Label empty = new Label("Không còn biến tiếp theo (thế cờ đã kết thúc hoặc thiếu Stockfish).");
+            empty.getStyleClass().add("muted-text");
+            empty.setWrapText(true);
+            sandboxPvListBox.getChildren().add(empty);
+            return;
+        }
+
+        for (SandboxAnalyzer.PvLine line : analysis.lines()) {
+            sandboxPvListBox.getChildren().add(buildSandboxPvRow(line));
+        }
+    }
+
+    private static CoachBoardOverlay buildSandboxOverlay(List<SandboxAnalyzer.PvLine> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return null;
+        }
+        SandboxAnalyzer.PvLine primary = lines.getFirst();
+        SandboxAnalyzer.PvLine secondary = lines.size() > 1 ? lines.get(1) : null;
+        return new CoachBoardOverlay(
+                primary.firstFrom(),
+                primary.firstTo(),
+                secondary != null ? secondary.firstFrom() : null,
+                secondary != null ? secondary.firstTo() : null,
+                null,
+                null,
+                List.of(),
+                List.of(),
+                List.of()
+        );
+    }
+
+    private VBox buildSandboxPvRow(SandboxAnalyzer.PvLine line) {
+        Label rankLbl = new Label("#" + line.rank());
+        rankLbl.getStyleClass().add("sandbox-rank-badge");
+
+        Label evalLbl = new Label(line.evalBadge());
+        evalLbl.getStyleClass().add("elo-tag");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button playBtn = new Button("Xem");
+        playBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        playBtn.setGraphic(GameIcons.of(GameIcons.Name.PLAY, 11, "#8de4b5"));
+        playBtn.setGraphicTextGap(4);
+        playBtn.setTooltip(new Tooltip("Chạy hoạt ảnh mô phỏng từng nước của biến này trên bàn cờ"));
+        playBtn.setOnAction(e -> {
+            if (sandboxExplorer != null) {
+                startPvPlayback(sandboxExplorer.getCurrentPosition(), line.uciMoves());
+            }
+        });
+
+        Button stepInBtn = new Button("Đi thử");
+        stepInBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        stepInBtn.setGraphic(GameIcons.of(GameIcons.Name.CHEVRON_RIGHT, 11, "#8ec5eb"));
+        stepInBtn.setGraphicTextGap(3);
+        stepInBtn.setTooltip(new Tooltip("Áp dụng nước " + line.firstMoveSan() + " vào bàn cờ thử biến"));
+        stepInBtn.setOnAction(e -> applySandboxUciMove(line.firstMoveUci()));
+
+        HBox header = new HBox(6, rankLbl, evalLbl, spacer, playBtn, stepInBtn);
+        header.setAlignment(Pos.CENTER_LEFT);
+
+        Label lineLbl = new Label(line.formattedLine());
+        lineLbl.getStyleClass().add("notation-mono");
+        lineLbl.setStyle("-fx-text-fill: #e7e1d5; -fx-font-size: 12px;");
+        lineLbl.setWrapText(true);
+
+        VBox row = new VBox(5, header, lineLbl);
+        row.getStyleClass().add("sandbox-pv-row");
+        return row;
+    }
+
+    // ---- Trình chiếu hoạt ảnh biến (Animated PV Playback trên BoardView) ----
+
+    private void startPvPlayback(Position originPosition, List<String> uciMoves) {
+        if (originPosition == null || uciMoves == null || uciMoves.isEmpty()) {
+            return;
+        }
+        stopPvPlayback(true);
+
+        List<PvPlaybackStep> steps = new ArrayList<>();
+        Position sim = originPosition.copy();
+        for (String uci : uciMoves) {
+            if (steps.size() >= 6) {
+                break;
+            }
+            Move m = MoveGenerator.findLegalMoveByUci(sim, uci);
+            if (m == null) {
+                break;
+            }
+            sim.makeMove(m);
+            steps.add(new PvPlaybackStep(sim.copy(), m));
+        }
+        if (steps.isEmpty()) {
+            return;
+        }
+
+        // Lưu trạng thái bàn cờ hiện tại để trả về nguyên vẹn khi kết thúc hoặc bấm Dừng
+        this.pvOriginPos = originPosition.copy();
+        if (sandboxActive && sandboxExplorer != null) {
+            SandboxExplorer.SandboxStep lastStep = sandboxExplorer.getLastPlayedStep();
+            this.pvOriginLastFrom = lastStep != null ? lastStep.move().from() : null;
+            this.pvOriginLastTo = lastStep != null ? lastStep.move().to() : null;
+            this.pvOriginInteractive = true;
+            this.pvOriginAllowedColor = null;
+            this.pvOriginOverlay = latestSandboxAnalysis != null
+                    ? buildSandboxOverlay(latestSandboxAnalysis.lines())
+                    : null;
+        } else {
+            GameService.MatchSession live = gameService.getCurrentSession();
+            PlayedMove last = live != null ? live.game().getLastMove() : null;
+            this.pvOriginLastFrom = last != null ? last.move().from() : null;
+            this.pvOriginLastTo = last != null ? last.move().to() : null;
+            this.pvOriginInteractive = live != null && !botThinking && !live.game().isOver();
+            this.pvOriginAllowedColor = (live != null && !live.devTwoPlayer()) ? live.playerColor() : null;
+            this.pvOriginOverlay = (overlayVisible && activeAdvice != null)
+                    ? CoachBoardOverlay.fromAdvice(activeAdvice)
+                    : null;
+        }
+
+        this.pvPlaybackRunning = true;
+        syncPlaybackControlsVisuals();
+        boardView.setInteractive(false, null);
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        boardView.setPositionState(pvOriginPos, pvOriginLastFrom, pvOriginLastTo, false);
+
+        double stepMs = settings.isReducedMotion() ? 520.0 : 800.0;
+        Timeline timeline = new Timeline();
+        for (int i = 0; i < steps.size(); i++) {
+            PvPlaybackStep step = steps.get(i);
+            timeline.getKeyFrames().add(new KeyFrame(Duration.millis(180.0 + i * stepMs), e -> {
+                if (!pvPlaybackRunning) {
+                    return;
+                }
+                gameService.getSoundEffects().playMoveSelf();
+                boardView.setPositionState(
+                        step.posAfter(),
+                        step.move().from(),
+                        step.move().to(),
+                        !settings.isReducedMotion()
+                );
+            }));
+        }
+        timeline.getKeyFrames().add(new KeyFrame(
+                Duration.millis(180.0 + steps.size() * stepMs + 950.0),
+                e -> stopPvPlayback(true)
+        ));
+        this.pvPlaybackTimeline = timeline;
+        timeline.play();
+    }
+
+    private void stopPvPlayback(boolean restoreOriginBoard) {
+        if (pvPlaybackTimeline != null) {
+            pvPlaybackTimeline.stop();
+            pvPlaybackTimeline = null;
+        }
+        if (!pvPlaybackRunning) {
+            return;
+        }
+        this.pvPlaybackRunning = false;
+        syncPlaybackControlsVisuals();
+
+        if (restoreOriginBoard && pvOriginPos != null) {
+            boardView.setInteractive(pvOriginInteractive, pvOriginAllowedColor);
+            boardView.setPositionState(pvOriginPos, pvOriginLastFrom, pvOriginLastTo, false);
+            if (pvOriginOverlay != null) {
+                boardView.setCoachOverlay(pvOriginOverlay);
+            }
+        }
+        this.pvOriginPos = null;
+        this.pvOriginOverlay = null;
+    }
+
+    private void syncPlaybackControlsVisuals() {
+        sandboxStopPlaybackBtn.setVisible(pvPlaybackRunning);
+        sandboxStopPlaybackBtn.setManaged(pvPlaybackRunning);
+        if (!sandboxActive && activeAdvice != null && !coachRequestGate.isLoading()) {
+            renderCoachAdviceCard(activeAdvice);
         }
     }
 }

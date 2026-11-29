@@ -178,7 +178,8 @@ public final class PositionDeltaExtractor {
                 List.copyOf(lostControl),
                 List.copyOf(undefendedFriendlyPieces),
                 List.copyOf(weakenedFriendlySquares),
-                usedStockfish
+                usedStockfish,
+                pvUci != null ? List.copyOf(pvUci) : List.of()
         );
     }
 

@@ -39,9 +39,53 @@ public record CoachAdvice(
         List<Square> vacatedSquares,
         List<Square> threatenedSquares,
         boolean fromFallback,
-        String warningBanner
+        String warningBanner,
+        List<String> pvUci
 ) {
     public static final int MAX_HIGHLIGHTS_PER_GROUP = 4;
+
+    public CoachAdvice {
+        pvUci = pvUci != null ? List.copyOf(pvUci) : List.of();
+    }
+
+    /**
+     * Constructor 24 tham số giữ tương thích với các caller/test không truyền PV đầy đủ.
+     */
+    public CoachAdvice(
+            String requestFen,
+            String recommendedMoveUci,
+            String recommendedMoveSan,
+            Square primaryFrom,
+            Square primaryTo,
+            Square followUpFrom,
+            Square followUpTo,
+            Square opponentReplyFrom,
+            Square opponentReplyTo,
+            String evalBadge,
+            String planType,
+            String targetZone,
+            String headline,
+            String whyGood,
+            String gainedPositions,
+            String leftBehindPositions,
+            String followUpPlan,
+            String opponentCounterResponses,
+            String openingGuidance,
+            List<Square> gainedSquares,
+            List<Square> vacatedSquares,
+            List<Square> threatenedSquares,
+            boolean fromFallback,
+            String warningBanner
+    ) {
+        this(
+                requestFen, recommendedMoveUci, recommendedMoveSan,
+                primaryFrom, primaryTo, followUpFrom, followUpTo, opponentReplyFrom, opponentReplyTo,
+                evalBadge, planType, targetZone, headline, whyGood,
+                gainedPositions, leftBehindPositions, followUpPlan, opponentCounterResponses, openingGuidance,
+                gainedSquares, vacatedSquares, threatenedSquares, fromFallback, warningBanner,
+                List.of()
+        );
+    }
 
     /**
      * Constructor 18 tham số giữ tương thích với các unit test cơ bản.
@@ -73,8 +117,31 @@ public record CoachAdvice(
                 headline, whyGood, gainedPositions, leftBehindPositions,
                 followUpPlan, "", "",
                 gainedSquares, vacatedSquares, threatenedSquares,
-                fromFallback, warningBanner
+                fromFallback, warningBanner,
+                List.of()
         );
+    }
+
+    /**
+     * Danh sách nước UCI để trình chiếu hoạt ảnh (▶ Xem biến) trực tiếp trên bàn cờ.
+     */
+    public List<String> playbackUciMoves() {
+        if (!pvUci.isEmpty()) {
+            return pvUci;
+        }
+        List<String> list = new ArrayList<>(3);
+        if (recommendedMoveUci != null && !recommendedMoveUci.isBlank()) {
+            list.add(recommendedMoveUci);
+        } else if (primaryFrom != null && primaryTo != null) {
+            list.add(primaryFrom.toAlgebraic() + primaryTo.toAlgebraic());
+        }
+        if (opponentReplyFrom != null && opponentReplyTo != null) {
+            list.add(opponentReplyFrom.toAlgebraic() + opponentReplyTo.toAlgebraic());
+        }
+        if (followUpFrom != null && followUpTo != null) {
+            list.add(followUpFrom.toAlgebraic() + followUpTo.toAlgebraic());
+        }
+        return List.copyOf(list);
     }
 
     public boolean isApplicableToFen(String currentFen) {
@@ -193,7 +260,8 @@ public record CoachAdvice(
                 vacatedHighlights,
                 threatenedHighlights,
                 true,
-                warningBanner
+                warningBanner,
+                delta.pvUci()
         );
     }
 

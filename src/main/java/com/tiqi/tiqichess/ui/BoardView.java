@@ -48,6 +48,7 @@ import javafx.util.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -77,7 +78,16 @@ public final class BoardView extends StackPane {
     private final StackPane[] cells = new StackPane[64];
     private final ImageView[] pieceViews = new ImageView[64];
 
+    public record UserArrow(Square from, Square to, Color color) {
+    }
+
+    private static final Color ARROW_AMBER = Color.web("#e8a838", 0.86);
+    private static final Color ARROW_GREEN = Color.web("#27c278", 0.86);
+    private static final Color ARROW_RED = Color.web("#e54d4d", 0.86);
+    private static final Color ARROW_BLUE = Color.web("#4da6e8", 0.86);
+
     private final Canvas coachCanvas = new Canvas(BOARD_PX, BOARD_PX);
+    private final Canvas userAnnotationCanvas = new Canvas(BOARD_PX, BOARD_PX);
     private final Pane indicatorsLayer = new Pane();
     private final Pane fxLayer = new Pane();
     private final Pane motionLayer = new Pane();
@@ -113,6 +123,13 @@ public final class BoardView extends StackPane {
     private Square liveBadgeSquare = null;
     private MoveClassification liveBadgeClassification = null;
 
+    // Lớp mũi tên & tô ô do người chơi vẽ bằng chuột phải (kiểu Chess.com)
+    private final List<UserArrow> userArrows = new ArrayList<>();
+    private final Map<Square, Color> userHighlightedSquares = new LinkedHashMap<>();
+    private Square rightDragOrigin = null;
+    private Square rightDragHover = null;
+    private Color rightDragColor = ARROW_AMBER;
+
     private boolean dragging = false;
     private boolean lastMoveWasDragged = false;
     private double dragReleaseCenterX = 0;
@@ -144,6 +161,7 @@ public final class BoardView extends StackPane {
         // không bao giờ bị đứt đoạn khi render() làm mới ImageView của quân cờ ngay lúc bắt đầu nhấn chuột.
         grid.setMouseTransparent(true);
         coachCanvas.setMouseTransparent(true);
+        userAnnotationCanvas.setMouseTransparent(true);
 
         indicatorsLayer.setMouseTransparent(true);
         indicatorsLayer.setPrefSize(BOARD_PX, BOARD_PX);
@@ -209,7 +227,7 @@ public final class BoardView extends StackPane {
                 liveBadgeNode,
                 dragGhost
         );
-        getChildren().addAll(grid, coachCanvas, indicatorsLayer, fxLayer, motionLayer);
+        getChildren().addAll(grid, coachCanvas, userAnnotationCanvas, indicatorsLayer, fxLayer, motionLayer);
 
         installMouseHandlers();
         rebuildGridPlacement();
@@ -248,6 +266,7 @@ public final class BoardView extends StackPane {
             cancelActiveMotions();
             rebuildGridPlacement();
             render();
+            drawUserAnnotations();
             rebuildLegalMoveIndicators(false);
             repositionLiveBadge(false);
         }
@@ -785,6 +804,56 @@ public final class BoardView extends StackPane {
         return coachOverlay != null;
     }
 
+    public void clearUserAnnotations() {
+        if (userArrows.isEmpty() && userHighlightedSquares.isEmpty() && rightDragOrigin == null) {
+            return;
+        }
+        userArrows.clear();
+        userHighlightedSquares.clear();
+        rightDragOrigin = null;
+        rightDragHover = null;
+        drawUserAnnotations();
+    }
+
+    public void toggleUserArrow(Square from, Square to, Color color) {
+        if (from == null || to == null || from.equals(to)) {
+            return;
+        }
+        Color effectiveColor = color != null ? color : ARROW_AMBER;
+        for (int i = 0; i < userArrows.size(); i++) {
+            UserArrow existing = userArrows.get(i);
+            if (existing.from().equals(from) && existing.to().equals(to)) {
+                userArrows.remove(i);
+                drawUserAnnotations();
+                return;
+            }
+        }
+        userArrows.add(new UserArrow(from, to, effectiveColor));
+        drawUserAnnotations();
+    }
+
+    public void toggleUserHighlight(Square sq, Color color) {
+        if (sq == null) {
+            return;
+        }
+        Color effectiveColor = color != null ? color : ARROW_AMBER;
+        Color existing = userHighlightedSquares.get(sq);
+        if (existing != null && existing.equals(effectiveColor)) {
+            userHighlightedSquares.remove(sq);
+        } else {
+            userHighlightedSquares.put(sq, effectiveColor);
+        }
+        drawUserAnnotations();
+    }
+
+    public int getUserArrowCount() {
+        return userArrows.size();
+    }
+
+    public int getUserHighlightCount() {
+        return userHighlightedSquares.size();
+    }
+
     private void clearSelection() {
         this.selectedSquare = null;
         this.selectedLegalMoves = List.of();
@@ -968,7 +1037,23 @@ public final class BoardView extends StackPane {
         });
 
         setOnMousePressed(e -> {
-            if (e.getButton() != MouseButton.PRIMARY || !canControlCurrentTurn()) {
+            if (e.getButton() == MouseButton.SECONDARY) {
+                Square clicked = squareAtLocalCoords(e.getX(), e.getY());
+                if (clicked != null) {
+                    rightDragOrigin = clicked;
+                    rightDragHover = clicked;
+                    rightDragColor = resolveAnnotationColor(e);
+                    drawUserAnnotations();
+                }
+                e.consume();
+                return;
+            }
+            if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            // Chuột trái xóa sạch các mũi tên & ô tự vẽ kiểu Chess.com
+            clearUserAnnotations();
+            if (!canControlCurrentTurn()) {
                 return;
             }
             if (activeGlide != null) {
@@ -1023,6 +1108,15 @@ public final class BoardView extends StackPane {
         });
 
         setOnMouseDragged(e -> {
+            if (e.getButton() == MouseButton.SECONDARY || rightDragOrigin != null) {
+                if (rightDragOrigin != null) {
+                    rightDragHover = squareAtLocalCoords(e.getX(), e.getY());
+                    rightDragColor = resolveAnnotationColor(e);
+                    drawUserAnnotations();
+                }
+                e.consume();
+                return;
+            }
             if (!canControlCurrentTurn() || dragOrigin == null) {
                 return;
             }
@@ -1082,6 +1176,24 @@ public final class BoardView extends StackPane {
         });
 
         setOnMouseReleased(e -> {
+            if (e.getButton() == MouseButton.SECONDARY && rightDragOrigin != null) {
+                Square origin = rightDragOrigin;
+                Square target = squareAtLocalCoords(e.getX(), e.getY());
+                Color chosenColor = resolveAnnotationColor(e);
+                rightDragOrigin = null;
+                rightDragHover = null;
+                if (target != null) {
+                    if (target.equals(origin)) {
+                        toggleUserHighlight(origin, chosenColor);
+                    } else {
+                        toggleUserArrow(origin, target, chosenColor);
+                    }
+                } else {
+                    drawUserAnnotations();
+                }
+                e.consume();
+                return;
+            }
             if (dragging) {
                 dragging = false;
                 setCursor(Cursor.DEFAULT);
@@ -1401,6 +1513,122 @@ public final class BoardView extends StackPane {
         gc.strokeLine(x, y + size, x + arm, y + size);
         gc.strokeLine(x + size - arm, y + size, x + size, y + size);
         gc.strokeLine(x + size, y + size - arm, x + size, y + size);
+    }
+
+    private static Color resolveAnnotationColor(javafx.scene.input.MouseEvent e) {
+        if (e.isControlDown()) {
+            return ARROW_GREEN;
+        }
+        if (e.isShiftDown()) {
+            return ARROW_RED;
+        }
+        if (e.isAltDown()) {
+            return ARROW_BLUE;
+        }
+        return ARROW_AMBER;
+    }
+
+    private void drawUserAnnotations() {
+        GraphicsContext gc = userAnnotationCanvas.getGraphicsContext2D();
+        gc.clearRect(0, 0, BOARD_PX, BOARD_PX);
+
+        // 1. Tô các ô được nhấp chuột phải đánh dấu
+        for (Map.Entry<Square, Color> entry : userHighlightedSquares.entrySet()) {
+            Point2D tl = topLeftOfSquare(entry.getKey());
+            Color base = entry.getValue();
+            gc.setFill(Color.color(base.getRed(), base.getGreen(), base.getBlue(), 0.42));
+            gc.fillRect(tl.getX(), tl.getY(), TILE_SIZE, TILE_SIZE);
+            gc.setStroke(Color.color(base.getRed(), base.getGreen(), base.getBlue(), 0.88));
+            gc.setLineWidth(2.4);
+            gc.strokeRect(tl.getX() + 1.5, tl.getY() + 1.5, TILE_SIZE - 3.0, TILE_SIZE - 3.0);
+        }
+
+        // 2. Vẽ các mũi tên chuột phải đã chốt
+        for (UserArrow arrow : userArrows) {
+            drawChessVectorArrow(gc, arrow.from(), arrow.to(), arrow.color(), 9.2, 20.0, 14.5, false);
+        }
+
+        // 3. Vẽ mũi tên xem trước trực tiếp khi đang giữ-kéo chuột phải
+        if (rightDragOrigin != null && rightDragHover != null) {
+            if (rightDragHover.equals(rightDragOrigin)) {
+                Point2D tl = topLeftOfSquare(rightDragOrigin);
+                gc.setFill(Color.color(rightDragColor.getRed(), rightDragColor.getGreen(), rightDragColor.getBlue(), 0.30));
+                gc.fillRect(tl.getX(), tl.getY(), TILE_SIZE, TILE_SIZE);
+            } else {
+                Color previewColor = Color.color(
+                        rightDragColor.getRed(), rightDragColor.getGreen(), rightDragColor.getBlue(), 0.62
+                );
+                drawChessVectorArrow(gc, rightDragOrigin, rightDragHover, previewColor, 9.2, 20.0, 14.5, false);
+            }
+        }
+    }
+
+    /**
+     * Vẽ mũi tên chuẩn Chess.com: tự động gập vuông góc chữ L khi khoảng cách là nước đi của quân Mã
+     * ({@code (1,2)} hoặc {@code (2,1)}), còn lại vẽ mũi tên thẳng/chéo sắc nét.
+     */
+    private void drawChessVectorArrow(
+            GraphicsContext gc,
+            Square from,
+            Square to,
+            Color arrowColor,
+            double shaftWidth,
+            double headLen,
+            double headWidth,
+            boolean dashed
+    ) {
+        if (from == null || to == null || from.equals(to)) {
+            return;
+        }
+        Point2D p1 = centerOfSquare(from);
+        Point2D p2 = centerOfSquare(to);
+        int df = Math.abs(to.file() - from.file());
+        int dr = Math.abs(to.rank() - from.rank());
+
+        if ((df == 1 && dr == 2) || (df == 2 && dr == 1)) {
+            // Mũi tên chữ L kiểu Chess.com: đi theo cạnh dài 2 ô trước rồi bẻ góc 90 độ vào ô đích
+            double elbowX = (dr == 2) ? p1.getX() : p2.getX();
+            double elbowY = (dr == 2) ? p2.getY() : p1.getY();
+
+            double seg2Dx = p2.getX() - elbowX;
+            double seg2Dy = p2.getY() - elbowY;
+            double seg2Len = Math.hypot(seg2Dx, seg2Dy);
+            if (seg2Len < 1.0) return;
+            double ux = seg2Dx / seg2Len;
+            double uy = seg2Dy / seg2Len;
+
+            double lineEndX = p2.getX() - ux * (headLen * 0.72);
+            double lineEndY = p2.getY() - uy * (headLen * 0.72);
+
+            if (dashed) {
+                gc.setLineDashes(8.0, 5.5);
+            } else {
+                gc.setLineDashes();
+            }
+            gc.setStroke(arrowColor);
+            gc.setLineWidth(shaftWidth);
+            gc.setLineJoin(javafx.scene.shape.StrokeLineJoin.ROUND);
+            gc.setLineCap(javafx.scene.shape.StrokeLineCap.ROUND);
+            gc.strokePolyline(
+                    new double[]{p1.getX(), elbowX, lineEndX},
+                    new double[]{p1.getY(), elbowY, lineEndY},
+                    3
+            );
+            gc.setLineDashes();
+
+            double px = -uy;
+            double py = ux;
+            double baseX = p2.getX() - ux * headLen;
+            double baseY = p2.getY() - uy * headLen;
+            double[] xs = {p2.getX(), baseX + px * headWidth, baseX - px * headWidth};
+            double[] ys = {p2.getY(), baseY + py * headWidth, baseY - py * headWidth};
+            gc.setFill(arrowColor);
+            gc.fillPolygon(xs, ys, 3);
+            return;
+        }
+
+        drawStyledArrow(gc, p1.getX(), p1.getY(), p2.getX(), p2.getY(),
+                arrowColor, shaftWidth, headLen, headWidth, dashed);
     }
 
     private static void drawStyledArrow(

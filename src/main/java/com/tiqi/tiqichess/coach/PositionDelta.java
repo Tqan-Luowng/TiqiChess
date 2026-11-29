@@ -38,8 +38,54 @@ public record PositionDelta(
         List<Square> lostControlSquares,
         List<String> undefendedFriendlyPieces,
         List<Square> weakenedFriendlySquares,
-        boolean usedStockfish
+        boolean usedStockfish,
+        List<String> pvUci
 ) {
+    public PositionDelta {
+        pvUci = pvUci != null ? List.copyOf(pvUci) : List.of();
+    }
+
+    /**
+     * Constructor 26 tham số giữ tương thích ngược.
+     */
+    public PositionDelta(
+            String fenBefore,
+            Color mover,
+            int fullmoveNumber,
+            Move recommendedMove,
+            String recommendedMoveSan,
+            String recommendedMoveUci,
+            List<String> pvSan,
+            String evalSummary,
+            String openingName,
+            OpeningBook.OpeningContext openingContext,
+            String suggestedPlanType,
+            String suggestedTargetZone,
+            List<String> opponentCounterBranches,
+            String opponentBestReplyUci,
+            String playerFollowUpUci,
+            String lastOpponentMoveSan,
+            List<String> recentSanHistory,
+            List<Square> directControlledSquares,
+            List<Square> newlyControlledSquares,
+            List<String> newlyThreatenedEnemyPieces,
+            List<Square> newlyThreatenedSquares,
+            Square vacatedOrigin,
+            List<Square> lostControlSquares,
+            List<String> undefendedFriendlyPieces,
+            List<Square> weakenedFriendlySquares,
+            boolean usedStockfish
+    ) {
+        this(
+                fenBefore, mover, fullmoveNumber, recommendedMove, recommendedMoveSan, recommendedMoveUci,
+                pvSan, evalSummary, openingName, openingContext, suggestedPlanType, suggestedTargetZone,
+                opponentCounterBranches, opponentBestReplyUci, playerFollowUpUci, lastOpponentMoveSan,
+                recentSanHistory, directControlledSquares, newlyControlledSquares,
+                newlyThreatenedEnemyPieces, newlyThreatenedSquares, vacatedOrigin, lostControlSquares,
+                undefendedFriendlyPieces, weakenedFriendlySquares, usedStockfish, List.of()
+        );
+    }
+
     /**
      * Constructor tương thích ngược phục vụ unit test gọn nhẹ.
      */
@@ -70,7 +116,7 @@ public record PositionDelta(
                 List.of(), null, null, null, recentSanHistory,
                 directControlledSquares, newlyControlledSquares, newlyThreatenedEnemyPieces,
                 newlyThreatenedSquares, vacatedOrigin, lostControlSquares,
-                undefendedFriendlyPieces, weakenedFriendlySquares, usedStockfish
+                undefendedFriendlyPieces, weakenedFriendlySquares, usedStockfish, List.of()
         );
     }
 }

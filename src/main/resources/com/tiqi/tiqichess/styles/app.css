@@ -184,6 +184,83 @@
     -fx-border-radius: 8;
 }
 
+.board-frame-sandbox {
+    -fx-background-color: #10161d;
+    -fx-padding: 8;
+    -fx-background-radius: 8;
+    -fx-border-color: #4da6e8;
+    -fx-border-width: 2;
+    -fx-border-radius: 8;
+}
+
+.btn-sandbox-active {
+    -fx-background-color: #132231;
+    -fx-text-fill: #8ec5eb;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6;
+    -fx-border-color: #4da6e8;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 6;
+    -fx-padding: 9 12 9 12;
+    -fx-cursor: hand;
+}
+
+.btn-sandbox-active:hover {
+    -fx-background-color: #1a2f43;
+    -fx-border-color: #7cc0f2;
+    -fx-text-fill: #cde7fa;
+}
+
+.sandbox-banner {
+    -fx-background-color: #121b24;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(77, 166, 232, 0.45);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 8 11 8 11;
+}
+
+.sandbox-pv-row {
+    -fx-background-color: #151310;
+    -fx-background-radius: 7;
+    -fx-border-color: rgba(243, 239, 230, 0.08);
+    -fx-border-width: 1;
+    -fx-border-radius: 7;
+    -fx-padding: 8 10 8 10;
+}
+
+.sandbox-pv-row:hover {
+    -fx-background-color: #1d1b17;
+    -fx-border-color: rgba(77, 166, 232, 0.36);
+}
+
+.sandbox-eval-pill {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-background-color: #201d19;
+    -fx-text-fill: #f3efe6;
+    -fx-border-color: rgba(243, 239, 230, 0.16);
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 3 8 3 8;
+}
+
+.sandbox-branch-strip {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: #9fd0f2;
+    -fx-background-color: #111820;
+    -fx-background-radius: 6;
+    -fx-border-color: rgba(77, 166, 232, 0.24);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 6 10 6 10;
+}
+
 .dialog-surface {
     -fx-background-color: #161411;
     -fx-border-color: rgba(212, 155, 56, 0.45);
@@ -924,4 +1001,103 @@
     -fx-font-style: italic;
     -fx-font-size: 12.5px;
     -fx-text-fill: #e2dcd0;
+}
+
+/* ---- Chế độ Thử biến / Giả định (What-If Sandbox Mode — Pure Stockfish 19) ---- */
+.board-frame-sandbox {
+    -fx-background-color: #101720;
+    -fx-background-radius: 6;
+    -fx-border-color: #4da6e8;
+    -fx-border-width: 2;
+    -fx-border-radius: 6;
+    -fx-padding: 9;
+    -fx-effect: dropshadow(gaussian, rgba(77, 166, 232, 0.34), 22, 0.18, 0, 8);
+}
+
+.btn-sandbox-active {
+    -fx-background-color: #132130;
+    -fx-text-fill: #93cef8;
+    -fx-font-family: "Be Vietnam Pro SemiBold", "Be Vietnam Pro", sans-serif;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6;
+    -fx-border-color: #4da6e8;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 6;
+    -fx-padding: 8 12 8 12;
+    -fx-cursor: hand;
+}
+
+.btn-sandbox-active:hover {
+    -fx-background-color: #1a2d42;
+    -fx-border-color: #7cc2f5;
+    -fx-text-fill: #c6e6fc;
+}
+
+.sandbox-banner {
+    -fx-background-color: #121c27;
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(77, 166, 232, 0.45);
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 9 11 9 11;
+}
+
+.sandbox-branch-strip {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: #cfe7fa;
+    -fx-background-color: #101419;
+    -fx-background-radius: 6;
+    -fx-border-color: rgba(77, 166, 232, 0.25);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 6 9 6 9;
+}
+
+.sandbox-eval-pill {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+    -fx-background-color: #13221a;
+    -fx-text-fill: #8de4b5;
+    -fx-border-color: rgba(44, 155, 104, 0.50);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 3 9 3 9;
+}
+
+.sandbox-pv-row {
+    -fx-background-color: #151412;
+    -fx-background-radius: 7;
+    -fx-border-color: rgba(243, 239, 230, 0.10);
+    -fx-border-width: 1;
+    -fx-border-radius: 7;
+    -fx-padding: 7 9 7 9;
+}
+
+.sandbox-pv-row:hover {
+    -fx-background-color: #1c1a17;
+    -fx-border-color: rgba(77, 166, 232, 0.42);
+}
+
+.sandbox-rank-badge {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-background-color: #202833;
+    -fx-text-fill: #8ec5eb;
+    -fx-background-radius: 4;
+    -fx-padding: 2 6 2 6;
+}
+
+.sandbox-balance-bar .track {
+    -fx-background-color: #2c2824;
+    -fx-background-radius: 4;
+}
+
+.sandbox-balance-bar .bar {
+    -fx-background-color: #e6dfd3;
+    -fx-background-radius: 4;
 }
