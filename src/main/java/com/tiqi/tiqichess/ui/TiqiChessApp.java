@@ -83,19 +83,30 @@ public class TiqiChessApp extends Application {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
 
-        // Phím tắt Esc điều hướng lùi & Ctrl+Z hoàn tác nước đi trong trận đấu
+        // Phím tắt Esc điều hướng lùi & Ctrl+Z hoàn tác nước đi trong trận đấu / màn Xem lại
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
                 if (currentScreen == settingsScreen) {
                     returnFromOptions();
                     e.consume();
-                } else if (currentScreen == historyScreen || currentScreen == statsScreen || currentScreen == reviewScreen) {
+                } else if (currentScreen == reviewScreen) {
+                    if (reviewScreen.handleEscapeKey()) {
+                        e.consume();
+                        return;
+                    }
+                    homeScreen.refreshAll(false);
+                    showScreen(homeScreen, true);
+                    e.consume();
+                } else if (currentScreen == historyScreen || currentScreen == statsScreen) {
                     homeScreen.refreshAll(false);
                     showScreen(homeScreen, true);
                     e.consume();
                 }
             } else if (currentScreen == matchScreen && e.isControlDown() && e.getCode() == KeyCode.Z) {
                 matchScreen.requestUndoStep();
+                e.consume();
+            } else if (currentScreen == reviewScreen && e.isControlDown() && e.getCode() == KeyCode.Z) {
+                reviewScreen.requestUndoStep();
                 e.consume();
             }
         });
@@ -263,12 +274,14 @@ public class TiqiChessApp extends Application {
     }
 
     private void openReviewShortcut() {
-        if (reviewScreen.hasLoadedData()) {
+        GameService.MatchSession recent = gameService.getCurrentSession();
+        if (recent != null && !recent.game().getMoves().isEmpty()) {
             showScreen(reviewScreen, true);
-        } else if (gameService.getCurrentSession() != null
-                && !gameService.getCurrentSession().game().getMoves().isEmpty()) {
+            if (!reviewScreen.isShowingMatchSession(recent)) {
+                reviewScreen.openMatchSessionReplay(recent, true);
+            }
+        } else if (reviewScreen.hasLoadedData()) {
             showScreen(reviewScreen, true);
-            reviewScreen.openMatchSessionReplay(gameService.getCurrentSession());
         } else {
             historyScreen.refreshHistory();
             showScreen(historyScreen, true);

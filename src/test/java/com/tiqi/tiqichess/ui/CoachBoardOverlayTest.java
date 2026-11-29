@@ -224,4 +224,44 @@ class CoachBoardOverlayTest {
         assertEquals(0, board.getUserArrowCount());
         assertEquals(0, board.getUserHighlightCount());
     }
+
+    @Test
+    void reviewScreenLoadsFinishedMatchSessionAndSupportsNavigation() {
+        try {
+            javafx.application.Platform.startup(() -> {
+            });
+        } catch (IllegalStateException ignored) {
+            // Toolkit already initialized
+        }
+
+        com.tiqi.tiqichess.app.AppSettings settings = new com.tiqi.tiqichess.app.AppSettings();
+        settings.setSoundEnabled(false);
+        com.tiqi.tiqichess.core.Game game = new com.tiqi.tiqichess.core.Game();
+        game.playUci("f2f3", 100);
+        game.playUci("e7e5", 100);
+        game.playUci("g2g4", 100);
+        game.playUci("d8h4", 100);
+        assertTrue(game.isOver(), "Fool's mate must finish the game");
+
+        com.tiqi.tiqichess.app.GameService.MatchSession finishedSession = new com.tiqi.tiqichess.app.GameService.MatchSession(
+                42L,
+                new com.tiqi.tiqichess.data.PlayerProfile(1, "Tester", java.time.LocalDateTime.now()),
+                com.tiqi.tiqichess.engine.BotLevel.defaults().getFirst(),
+                com.tiqi.tiqichess.core.Color.WHITE,
+                false,
+                game
+        );
+
+        ReviewScreen review = new ReviewScreen(null, null, settings, null, null);
+        assertFalse(review.hasLoadedData());
+
+        review.openMatchSessionReplay(finishedSession, false);
+        assertTrue(review.hasLoadedData());
+        assertTrue(review.isShowingMatchSession(finishedSession));
+
+        review.jumpToPly(0);
+        review.jumpToPly(4);
+        assertFalse(review.isSandboxActive());
+        assertFalse(review.handleEscapeKey());
+    }
 }

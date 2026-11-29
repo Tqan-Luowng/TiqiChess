@@ -87,6 +87,7 @@ public final class HomeScreen extends BorderPane {
     private final Button whiteSegBtn = new Button();
     private final Button randomSegBtn = new Button();
     private final Button blackSegBtn = new Button();
+    private Button reviewMenuBtn;
 
     private final Button startMatchBtn = new Button("Bắt đầu trận đấu");
     private final Button dev2pBtn = new Button("Thử luật 2 người (Dev)");
@@ -256,7 +257,7 @@ public final class HomeScreen extends BorderPane {
         Label menuHeading = new Label("Menu chính");
         menuHeading.getStyleClass().add("panel-heading");
 
-        Button reviewMenuBtn = createMenuButton("Xem lại ván gần nhất", GameIcons.Name.SEARCH, onOpenReview);
+        reviewMenuBtn = createMenuButton("Xem lại ván gần nhất", GameIcons.Name.SEARCH, onOpenReview);
         Button historyMenuBtn = createMenuButton("Lịch sử trận đấu", GameIcons.Name.HISTORY, onOpenHistory);
         Button statsMenuBtn = createMenuButton("Thống kê & Lối chơi", GameIcons.Name.CHART, onOpenStats);
         Button optionsMenuBtn = createMenuButton("Options", GameIcons.Name.SETTINGS, onOpenOptions);
@@ -354,6 +355,13 @@ public final class HomeScreen extends BorderPane {
 
         dev2pBtn.setVisible(settings.isDevTwoPlayerEnabled());
         dev2pBtn.setManaged(settings.isDevTwoPlayerEnabled());
+
+        if (reviewMenuBtn != null) {
+            GameService.MatchSession recent = gameService.getCurrentSession();
+            boolean hasRecentMatch = recent != null && !recent.game().getMoves().isEmpty();
+            reviewMenuBtn.setText(hasRecentMatch ? "Xem lại ván vừa đấu" : "Xem lại ván gần nhất");
+            reviewMenuBtn.setGraphic(GameIcons.of(GameIcons.Name.SEARCH, 17, hasRecentMatch ? "#d49b38" : "#a79e8f"));
+        }
 
         updateBotGroupSegmentVisuals();
         rebuildSideGraphics();

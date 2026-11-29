@@ -423,11 +423,16 @@ public final class MatchScreen extends BorderPane {
         gameOverDetailLbl.setWrapText(true);
 
         replayMovesBtn.getStyleClass().add("btn-cta");
-        replayMovesBtn.setGraphic(GameIcons.of(GameIcons.Name.HISTORY, 15, "#12110f"));
+        replayMovesBtn.setGraphic(GameIcons.of(GameIcons.Name.SEARCH, 15, "#12110f"));
         replayMovesBtn.setGraphicTextGap(8);
         replayMovesBtn.setMaxWidth(Double.MAX_VALUE);
+        replayMovesBtn.setTooltip(new Tooltip("Mở màn hình Xem lại ván vừa rồi kèm phân tích Stockfish 19 & Thử biến"));
         TactileMotion.installButtonPhysics(replayMovesBtn, settings);
         replayMovesBtn.setOnAction(e -> {
+            stopPvPlayback(false);
+            if (sandboxActive) {
+                exitSandboxModeInternal(false);
+            }
             GameService.MatchSession s = gameService.getCurrentSession();
             if (s != null && onOpenReview != null) {
                 onOpenReview.accept(s);
@@ -1414,7 +1419,7 @@ public final class MatchScreen extends BorderPane {
             gameOverDetailLbl.setText(termDesc + "  ·  " + game.getMoves().size() + " ply");
 
             replayMovesBtn.setDisable(game.getMoves().isEmpty());
-            replayMovesBtn.setText("Xem lại biên bản (" + ((game.getMoves().size() + 1) / 2) + " nước)");
+            replayMovesBtn.setText("Phân tích & Xem lại ván vừa rồi (" + ((game.getMoves().size() + 1) / 2) + " nước)");
             gameOverCard.setVisible(true);
             gameOverCard.setManaged(true);
         } else {
