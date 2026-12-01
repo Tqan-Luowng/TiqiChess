@@ -450,6 +450,72 @@ public final class GameService implements AutoCloseable {
         return undone;
     }
 
+    public boolean canRedoCurrentMatch() {
+        MatchSession session = this.currentSession;
+        if (session == null) {
+            return false;
+        }
+        return session.game().canRedoTurn();
+    }
+
+    /**
+     * Quay lại bước vừa lùi nhầm (Redo), phát âm thanh đặt quân và đồng bộ ghi lại các nước đi vào DB theo thứ tự FIFO.
+     */
+    public List<PlayedMove> redoLastTurn() {
+        MatchSession session = this.currentSession;
+        if (session == null) {
+            return List.of();
+        }
+        List<PlayedMove> redone = session.game().redoLastTurn();
+        if (redone.isEmpty()) {
+            return List.of();
+        }
+        this.turnStartNanos = System.nanoTime();
+        PlayedMove last = redone.getLast();
+        boolean isSelfSound = !session.devTwoPlayer()
+                ? last.side() == session.playerColor()
+                : last.side() == Color.WHITE;
+        triggerMoveAudio(last, isSelfSound, session.game().isOver());
+        persistRedoneMovesAsync(session, redone);
+        return redone;
+    }
+
+    private void persistRedoneMovesAsync(MatchSession session, List<PlayedMove> redone) {
+        if (session.devTwoPlayer() || session.dbGameId() == null || !dbAvailable || redone.isEmpty()) {
+            return;
+        }
+        List<PlayedMove> batchSnap = List.copyOf(redone);
+        boolean gameOverSnap = session.game().isOver();
+        GameResult resultSnap = session.game().getResult();
+        Termination termSnap = session.game().getTermination();
+        List<PlayedMove> allMovesSnap = gameOverSnap ? List.copyOf(session.game().getMoves()) : List.of();
+        String pgnSnap = gameOverSnap ? exportSessionPgn(session) : null;
+
+        dbExecutor.submit(() -> {
+            if (!dbAvailable) {
+                return;
+            }
+            try {
+                for (PlayedMove pm : batchSnap) {
+                    gameRepository.insertPlayedMove(session.dbGameId(), pm);
+                }
+                if (gameOverSnap) {
+                    GameStatsSummary stats = StatsExtractor.extract(allMovesSnap, session.playerColor(), null);
+                    gameRepository.finishGame(
+                            session.dbGameId(),
+                            session.playerColor(),
+                            resultSnap,
+                            termSnap,
+                            allMovesSnap.size(),
+                            pgnSnap,
+                            stats
+                    );
+                }
+            } catch (SQLException ignored) {
+            }
+        });
+    }
+
     public void resignCurrentMatch() {
         if (currentSession == null || currentSession.game().isOver()) {
             return;

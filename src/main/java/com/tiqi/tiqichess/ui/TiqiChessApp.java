@@ -102,8 +102,16 @@ public class TiqiChessApp extends Application {
                     showScreen(homeScreen, true);
                     e.consume();
                 }
+            } else if (currentScreen == matchScreen && e.isControlDown()
+                    && (e.getCode() == KeyCode.Y || (e.isShiftDown() && e.getCode() == KeyCode.Z))) {
+                matchScreen.requestRedoStep();
+                e.consume();
             } else if (currentScreen == matchScreen && e.isControlDown() && e.getCode() == KeyCode.Z) {
                 matchScreen.requestUndoStep();
+                e.consume();
+            } else if (currentScreen == reviewScreen && e.isControlDown()
+                    && (e.getCode() == KeyCode.Y || (e.isShiftDown() && e.getCode() == KeyCode.Z))) {
+                reviewScreen.requestRedoStep();
                 e.consume();
             } else if (currentScreen == reviewScreen && e.isControlDown() && e.getCode() == KeyCode.Z) {
                 reviewScreen.requestUndoStep();
@@ -192,6 +200,10 @@ public class TiqiChessApp extends Application {
                 () -> {
                     historyScreen.refreshHistory();
                     showScreen(historyScreen, true);
+                },
+                () -> {
+                    showScreen(matchScreen, true);
+                    matchScreen.startRematchWithColorSwap();
                 }
         );
 

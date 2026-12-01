@@ -17,9 +17,12 @@
   - **Bot Nâng cấp (6 cấp độ):** sử dụng `MultiPV` kết hợp Sách khai cuộc (*Opening Book*) và thuật toán chống lỗi ngớ ngẩn để tạo trải nghiệm tự nhiên theo từng mức Elo.
   - **Maia / Leela Chess Zero (tùy chọn):** hỗ trợ gắn `lc0.exe` và trọng số `maia-*.pb.gz` để đấu với phong cách giống người thật.
 - **Chế độ Thử biến / Giả định (*What-If Sandbox* — thuần Stockfish 19):**
-  - Bật nút **`Thử biến`** ngay trong trận đấu để tự do kéo **cả quân Trắng lẫn quân Đen** trên bản sao độc lập (không ảnh hưởng ván đấu thật hay CSDL).
-  - Nút **`Thử nước Bot`** lùi mốc về ngay trước nước Bot vừa đi để tự tay kiểm chứng *"Tại sao Bot không ăn quân của mình?"*.
+  - Bật nút **`Thử biến`** ngay trong trận đấu **hoặc trong màn Xem lại** để tự do kéo **cả quân Trắng lẫn quân Đen** trên bản sao độc lập (không ảnh hưởng ván đấu thật hay CSDL).
+  - Nút **`Thử nước Bot`** / **`Thử lại nước này`** lùi mốc về ngay trước nước vừa đi để tự tay kiểm chứng phương án thay thế.
   - Phân tích tức thì bằng **Stockfish 19 (`MultiPV = 3` + cache FEN)** kèm giải thích tiếng Việt, vẽ mũi tên biến `#1` / `#2` và nút **`▶ Xem`** chạy hoạt ảnh mô phỏng chuỗi nước đi trực tiếp trên bàn cờ.
+- **Đấu theo Loạt ván (Series Scoreboard) & Hoàn tác hai chiều (Undo / Redo):**
+  - Tự động tích lũy tỉ số loạt đấu (`1 – 0`, `1.5 – 0.5`, `2 – 1`...) ngay trên bảng điểm 2 bên và tự động **đổi phe Trắng ↔ Đen** mỗi khi bấm **Đấu lại**.
+  - Hỗ trợ **Lùi (`Ctrl + Z`)** và **Tiến lại (`Ctrl + Y` / `Ctrl + Shift + Z`)** nếu bấm lùi bước nhầm, đồng bộ nhất quán với CSDL.
 - **Vẽ mũi tên & tô ô kiểu Chess.com:**
   - Giữ **chuột phải kéo** từ ô A → B để vẽ mũi tên (tự động vẽ mũi tên chữ **L** cho quân Mã); **nhấp chuột phải** 1 ô để tô sáng.
   - 4 màu phím bổ trợ: mặc định **Vàng cam**, `Ctrl` **Xanh lá**, `Shift` **Đỏ**, `Alt` **Xanh lam**; **nhấp chuột trái** để xóa nhanh.

@@ -29,6 +29,7 @@ public final class GameIcons {
         VOLUME_OFF("M11 5L6 9H2v6h4l5 4V5zm11 4l-6 6m0-6l6 6", false),
         FLIP("M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4", false),
         UNDO("M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11", false),
+        REDO("M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13", false),
         FLAG("M5 3v18M5 4h11l-2 4 2 4H5", false),
         HANDSHAKE("M4 12l4-4 4 4 4-4 4 4m-12 4l4 4 4-4", false),
         REFRESH("M21 12a9 9 0 1 1-2.64-6.36L21 8m0-5v5h-5", false),

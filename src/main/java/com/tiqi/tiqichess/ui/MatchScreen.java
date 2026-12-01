@@ -7,6 +7,7 @@ import com.tiqi.tiqichess.analysis.SandboxAnalyzer;
 import com.tiqi.tiqichess.analysis.SandboxExplorer;
 import com.tiqi.tiqichess.app.AppSettings;
 import com.tiqi.tiqichess.app.GameService;
+import com.tiqi.tiqichess.app.MatchSeriesTracker;
 import com.tiqi.tiqichess.coach.CoachAdvice;
 import com.tiqi.tiqichess.core.Color;
 import com.tiqi.tiqichess.core.Fen;
@@ -83,18 +84,22 @@ public final class MatchScreen extends BorderPane {
     private PieceSpriteSet spriteSet;
 
     private final Label matchBannerLbl = new Label("Đấu trường TiqiChess");
+    private final Label seriesScoreChip = new Label("Ván 1 · 0 – 0");
     private final Label liveOpeningChip = new Label();
     private final Button soundToggleBtn = new Button();
+    private final MatchSeriesTracker seriesTracker = new MatchSeriesTracker();
 
     private final ImageView topAvatarView = new ImageView();
     private final Label topPlayerNameLbl = new Label("Đối thủ");
     private final Label topMaterialLbl = new Label("");
     private final HBox topCapturedBox = new HBox(2);
+    private final Label topScoreBadgeLbl = new Label("0");
 
     private final ImageView bottomAvatarView = new ImageView();
     private final Label bottomPlayerNameLbl = new Label("Bạn");
     private final Label bottomMaterialLbl = new Label("");
     private final HBox bottomCapturedBox = new HBox(2);
+    private final Label bottomScoreBadgeLbl = new Label("0");
 
     private final Label turnStatusLbl = new Label("Sẵn sàng xuất trận");
     private final ProgressIndicator thinkingSpinner = new ProgressIndicator();
@@ -167,8 +172,9 @@ public final class MatchScreen extends BorderPane {
     private boolean stillInOpeningTheory = true;
     private MoveClassification lastOpponentMoveClass = null;
 
-    private final Button undoBtn = new Button("Lùi bước");
-    private final Button flipBtn = new Button("Xoay bàn");
+    private final Button undoBtn = new Button("Lùi");
+    private final Button redoBtn = new Button("Tiến");
+    private final Button flipBtn = new Button("Xoay");
     private final Button offerDrawBtn = new Button("Xin hòa");
     private final Button resignBtn = new Button("Xin thua");
 
@@ -220,6 +226,12 @@ public final class MatchScreen extends BorderPane {
 
         matchBannerLbl.getStyleClass().add("match-banner-title");
 
+        seriesScoreChip.getStyleClass().add("series-score-chip");
+        seriesScoreChip.setGraphic(GameIcons.of(GameIcons.Name.CROWN, 12, "#d49b38"));
+        seriesScoreChip.setGraphicTextGap(5);
+        seriesScoreChip.setMinWidth(Region.USE_PREF_SIZE);
+        seriesScoreChip.setTooltip(new Tooltip("Tỉ số tích lũy của loạt đấu hiện tại (Bạn – Đối thủ). Mỗi lần bấm Đấu lại sẽ tự động đổi phe Trắng ↔ Đen."));
+
         liveOpeningChip.getStyleClass().add("elo-tag");
         liveOpeningChip.setGraphic(GameIcons.of(GameIcons.Name.BOOK, 13, "#d49b38"));
         liveOpeningChip.setGraphicTextGap(5);
@@ -251,12 +263,12 @@ public final class MatchScreen extends BorderPane {
         Region topHudSpacer = new Region();
         HBox.setHgrow(topHudSpacer, Priority.ALWAYS);
 
-        HBox topHud = new HBox(UiMetrics.GAP_MD, backHomeBtn, matchBannerLbl, liveOpeningChip, topHudSpacer, soundToggleBtn, optionsQuickBtn);
+        HBox topHud = new HBox(UiMetrics.GAP_MD, backHomeBtn, matchBannerLbl, seriesScoreChip, liveOpeningChip, topHudSpacer, soundToggleBtn, optionsQuickBtn);
         topHud.setAlignment(Pos.CENTER_LEFT);
         topHud.getStyleClass().add("hud-bar");
         setTop(topHud);
 
-        // ---- Bàn cờ trung tâm & 2 dải thông tin đối thủ ----
+        // ---- Bàn cờ trung tâm & 2 dải thông tin đối thủ (kèm bảng điểm loạt đấu) ----
         topAvatarView.setFitWidth(26);
         topAvatarView.setFitHeight(26);
         topAvatarView.setPreserveRatio(true);
@@ -270,13 +282,15 @@ public final class MatchScreen extends BorderPane {
         topPlayerNameLbl.getStyleClass().add("player-name-lbl");
         topMaterialLbl.getStyleClass().add("material-adv-lbl");
         topCapturedBox.setAlignment(Pos.CENTER_LEFT);
+        topScoreBadgeLbl.getStyleClass().add("strip-score-badge");
+        topScoreBadgeLbl.setMinWidth(Region.USE_PREF_SIZE);
 
         thinkingSpinner.setPrefSize(17, 17);
         thinkingSpinner.setVisible(false);
 
         Region stripSpacer = new Region();
         HBox.setHgrow(stripSpacer, Priority.ALWAYS);
-        HBox topStrip = new HBox(UiMetrics.GAP_SM, topAvatarView, topPlayerNameLbl, topCapturedBox, topMaterialLbl, stripSpacer, thinkingSpinner);
+        HBox topStrip = new HBox(UiMetrics.GAP_SM, topAvatarView, topPlayerNameLbl, topCapturedBox, topMaterialLbl, stripSpacer, thinkingSpinner, topScoreBadgeLbl);
         topStrip.setAlignment(Pos.CENTER_LEFT);
         topStrip.setMaxWidth(BoardView.BOARD_PX + 20);
         topStrip.getStyleClass().add("surface-panel");
@@ -285,7 +299,12 @@ public final class MatchScreen extends BorderPane {
         bottomPlayerNameLbl.getStyleClass().add("player-name-lbl");
         bottomMaterialLbl.getStyleClass().add("material-adv-lbl");
         bottomCapturedBox.setAlignment(Pos.CENTER_LEFT);
-        HBox bottomStrip = new HBox(UiMetrics.GAP_SM, bottomAvatarView, bottomPlayerNameLbl, bottomCapturedBox, bottomMaterialLbl);
+        bottomScoreBadgeLbl.getStyleClass().add("strip-score-badge");
+        bottomScoreBadgeLbl.setMinWidth(Region.USE_PREF_SIZE);
+
+        Region bottomStripSpacer = new Region();
+        HBox.setHgrow(bottomStripSpacer, Priority.ALWAYS);
+        HBox bottomStrip = new HBox(UiMetrics.GAP_SM, bottomAvatarView, bottomPlayerNameLbl, bottomCapturedBox, bottomMaterialLbl, bottomStripSpacer, bottomScoreBadgeLbl);
         bottomStrip.setAlignment(Pos.CENTER_LEFT);
         bottomStrip.setMaxWidth(BoardView.BOARD_PX + 20);
         bottomStrip.getStyleClass().add("surface-panel");
@@ -385,15 +404,23 @@ public final class MatchScreen extends BorderPane {
 
         undoBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
         undoBtn.setGraphic(GameIcons.of(GameIcons.Name.UNDO, 14, "#e8be6c"));
-        undoBtn.setGraphicTextGap(5);
+        undoBtn.setGraphicTextGap(4);
         undoBtn.setMinWidth(Region.USE_PREF_SIZE);
         undoBtn.setTooltip(new Tooltip("Lùi về bước trước để đi lại (Phím tắt: Ctrl + Z)"));
         TactileMotion.installButtonPhysics(undoBtn, settings);
         undoBtn.setOnAction(e -> requestUndoStep());
 
+        redoBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
+        redoBtn.setGraphic(GameIcons.of(GameIcons.Name.REDO, 14, "#8de4b5"));
+        redoBtn.setGraphicTextGap(4);
+        redoBtn.setMinWidth(Region.USE_PREF_SIZE);
+        redoBtn.setTooltip(new Tooltip("Quay lại bước vừa lùi nhầm (Phím tắt: Ctrl + Y hoặc Ctrl + Shift + Z)"));
+        TactileMotion.installButtonPhysics(redoBtn, settings);
+        redoBtn.setOnAction(e -> requestRedoStep());
+
         flipBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
         flipBtn.setGraphic(GameIcons.of(GameIcons.Name.FLIP, 14, "#c8c0b2"));
-        flipBtn.setGraphicTextGap(5);
+        flipBtn.setGraphicTextGap(4);
         flipBtn.setMinWidth(Region.USE_PREF_SIZE);
         TactileMotion.installButtonPhysics(flipBtn, settings);
         flipBtn.setOnAction(e -> {
@@ -403,19 +430,19 @@ public final class MatchScreen extends BorderPane {
 
         offerDrawBtn.getStyleClass().addAll("btn-secondary", "btn-compact");
         offerDrawBtn.setGraphic(GameIcons.of(GameIcons.Name.HANDSHAKE, 14, "#c8c0b2"));
-        offerDrawBtn.setGraphicTextGap(5);
+        offerDrawBtn.setGraphicTextGap(4);
         offerDrawBtn.setMinWidth(Region.USE_PREF_SIZE);
         TactileMotion.installButtonPhysics(offerDrawBtn, settings);
         offerDrawBtn.setOnAction(e -> handleOfferDraw());
 
         resignBtn.getStyleClass().addAll("btn-danger", "btn-compact");
         resignBtn.setGraphic(GameIcons.of(GameIcons.Name.FLAG, 14, "#fca5a5"));
-        resignBtn.setGraphicTextGap(5);
+        resignBtn.setGraphicTextGap(4);
         resignBtn.setMinWidth(Region.USE_PREF_SIZE);
         TactileMotion.installButtonPhysics(resignBtn, settings);
         resignBtn.setOnAction(e -> handleResign());
 
-        controlsRow = new HBox(8, undoBtn, flipBtn, offerDrawBtn, resignBtn);
+        controlsRow = new HBox(6, undoBtn, redoBtn, flipBtn, offerDrawBtn, resignBtn);
         controlsRow.setAlignment(Pos.CENTER);
 
         gameOverTitleLbl.getStyleClass().add("gameover-title");
@@ -445,7 +472,7 @@ public final class MatchScreen extends BorderPane {
         rematchBtn.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(rematchBtn, Priority.ALWAYS);
         TactileMotion.installButtonPhysics(rematchBtn, settings);
-        rematchBtn.setOnAction(e -> startNewMatch(lastBotLevel, lastPlayerColor, lastDevTwoPlayer));
+        rematchBtn.setOnAction(e -> startRematchWithColorSwap());
 
         returnHomeOverBtn.getStyleClass().add("btn-secondary");
         returnHomeOverBtn.setGraphic(GameIcons.of(GameIcons.Name.HOME, 14, "#e7e1d5"));
@@ -516,6 +543,18 @@ public final class MatchScreen extends BorderPane {
     }
 
     public void startNewMatch(BotLevel botLevel, Color playerColor, boolean devTwoPlayer) {
+        seriesTracker.resetSeries(playerColor);
+        launchMatchSession(botLevel, playerColor, devTwoPlayer);
+    }
+
+    public void startRematchWithColorSwap() {
+        GameService.MatchSession current = gameService.getCurrentSession();
+        Game finishedGame = current != null ? current.game() : null;
+        Color nextPlayerColor = seriesTracker.advanceToRematch(finishedGame);
+        launchMatchSession(lastBotLevel, nextPlayerColor, lastDevTwoPlayer);
+    }
+
+    private void launchMatchSession(BotLevel botLevel, Color playerColor, boolean devTwoPlayer) {
         stopPvPlayback(false);
         if (sandboxActive) {
             exitSandboxModeInternal(false);
@@ -534,7 +573,7 @@ public final class MatchScreen extends BorderPane {
         this.lastOpponentMoveClass = null;
 
         if (devTwoPlayer) {
-            matchBannerLbl.setText("Thử luật 2 người cùng máy (Dev – không lưu DB)");
+            matchBannerLbl.setText("2 người cùng máy (Dev – không lưu DB)");
         } else {
             matchBannerLbl.setText(session.player().displayName()
                     + "  vs  Bot " + session.botLevel().name()
@@ -549,7 +588,7 @@ public final class MatchScreen extends BorderPane {
         renderCoachPanelIdle();
         refreshOpeningPanel();
         switchRightTab(RightTab.MOVES);
-        boardView.setFlipped(!devTwoPlayer && playerColor == Color.BLACK);
+        boardView.setFlipped(playerColor == Color.BLACK);
         updateUiFromSession(false);
         if (onStatusRefresh != null) {
             onStatusRefresh.run();
@@ -1301,6 +1340,56 @@ public final class MatchScreen extends BorderPane {
         }
     }
 
+    public void requestRedoStep() {
+        if (sandboxActive) {
+            handleSandboxStepForward();
+            return;
+        }
+        stopPvPlayback(false);
+        GameService.MatchSession session = gameService.getCurrentSession();
+        if (session == null || botThinking || !gameService.canRedoCurrentMatch()) {
+            return;
+        }
+        coachRequestGate.onTurnAdvanced();
+        boardView.clearCoachOverlay();
+        boardView.clearMoveClassificationBadge();
+        hideLiveVerdictStrip();
+        this.lastOpponentMoveClass = null;
+
+        List<PlayedMove> redone = gameService.redoLastTurn();
+        if (redone.isEmpty()) {
+            return;
+        }
+
+        if (!coachRequestGate.isContinuousMode()) {
+            this.activeAdvice = null;
+            renderCoachPanelIdle();
+        }
+
+        // Lướt tiến mượt cho các quân vừa khôi phục (tránh trùng ô đích khi Bot ăn lại đúng ô người chơi vừa đi)
+        List<TactileMotion.GlideSegment> forwardGlides = new ArrayList<>(2);
+        PlayedMove lastRedone = redone.getLast();
+        forwardGlides.add(new TactileMotion.GlideSegment(lastRedone.move().from(), lastRedone.move().to()));
+        if (redone.size() >= 2) {
+            PlayedMove firstRedone = redone.getFirst();
+            if (!firstRedone.move().to().equals(lastRedone.move().to())) {
+                forwardGlides.add(new TactileMotion.GlideSegment(firstRedone.move().from(), firstRedone.move().to()));
+            }
+        }
+
+        updateUiFromSessionInternal(false, forwardGlides);
+        refreshOpeningPanel();
+
+        boolean humanTurnNow = session.devTwoPlayer() || session.game().getSideToMove() == session.playerColor();
+        if (!session.game().isOver()
+                && coachRequestGate.shouldAutoTriggerOnTurn(humanTurnNow, botThinking, false)) {
+            requestCoachHint(false);
+        }
+        if (onStatusRefresh != null) {
+            onStatusRefresh.run();
+        }
+    }
+
     private void handleOfferDraw() {
         GameService.MatchSession session = gameService.getCurrentSession();
         if (session == null || botThinking || sandboxActive || session.game().isOver()) {
@@ -1346,6 +1435,7 @@ public final class MatchScreen extends BorderPane {
             askCoachBtn.setDisable(true);
             sandboxToggleBtn.setDisable(true);
             undoBtn.setDisable(true);
+            redoBtn.setDisable(true);
             resignBtn.setDisable(true);
             offerDrawBtn.setDisable(true);
             return;
@@ -1355,6 +1445,7 @@ public final class MatchScreen extends BorderPane {
         askCoachBtn.setDisable(game.isOver() || sandboxActive);
         sandboxToggleBtn.setDisable(botThinking);
         undoBtn.setDisable(botThinking || sandboxActive || !gameService.canUndoCurrentMatch());
+        redoBtn.setDisable(botThinking || sandboxActive || !gameService.canRedoCurrentMatch());
         resignBtn.setDisable(botThinking || sandboxActive || game.isOver());
         offerDrawBtn.setDisable(botThinking || sandboxActive || game.isOver());
     }
@@ -1413,10 +1504,17 @@ public final class MatchScreen extends BorderPane {
                         default -> game.getResult().getDescription();
                     };
             String termDesc = game.getTermination() != null ? game.getTermination().getDescription() : "";
+            MatchSeriesTracker.SeriesStanding standing = seriesTracker.getStanding(game);
             turnStatusLbl.setText(outcomeHeadline + " — " + termDesc);
 
             gameOverTitleLbl.setText(outcomeHeadline + " (" + game.getResult().getPgnToken() + ")");
-            gameOverDetailLbl.setText(termDesc + "  ·  " + game.getMoves().size() + " ply");
+            gameOverDetailLbl.setText(termDesc
+                    + "  ·  " + game.getMoves().size() + " ply"
+                    + "  ·  Tỉ số loạt đấu: " + standing.formattedScoreLine());
+
+            Color nextSide = seriesTracker.peekNextRematchColor();
+            rematchBtn.setText("Đấu tiếp Ván " + (standing.gameNumber() + 1)
+                    + " (Đổi sang " + nextSide.getVietnameseName() + ")");
 
             replayMovesBtn.setDisable(game.getMoves().isEmpty());
             replayMovesBtn.setText("Phân tích & Xem lại ván vừa rồi (" + ((game.getMoves().size() + 1) / 2) + " nước)");
@@ -1459,8 +1557,18 @@ public final class MatchScreen extends BorderPane {
 
         topAvatarView.setImage(spriteSet.getImage(topSide, PieceType.KING));
         bottomAvatarView.setImage(spriteSet.getImage(bottomSide, PieceType.KING));
-        topPlayerNameLbl.setText(topSide == Color.WHITE ? session.whiteDisplayName() : session.blackDisplayName());
-        bottomPlayerNameLbl.setText(bottomSide == Color.WHITE ? session.whiteDisplayName() : session.blackDisplayName());
+        topPlayerNameLbl.setText(formatSideDisplayName(session, topSide));
+        bottomPlayerNameLbl.setText(formatSideDisplayName(session, bottomSide));
+
+        MatchSeriesTracker.SeriesStanding standing = seriesTracker.getStanding(session.game());
+        seriesScoreChip.setText("Ván " + standing.gameNumber() + " · Tỉ số: " + standing.formattedScoreLine());
+
+        double topPts = seriesTracker.pointsForBoardSide(topSide, session.game());
+        double bottomPts = seriesTracker.pointsForBoardSide(bottomSide, session.game());
+        topScoreBadgeLbl.setText(MatchSeriesTracker.formatPoints(topPts));
+        bottomScoreBadgeLbl.setText(MatchSeriesTracker.formatPoints(bottomPts));
+        syncScoreBadgeStyle(topScoreBadgeLbl, topPts > bottomPts);
+        syncScoreBadgeStyle(bottomScoreBadgeLbl, bottomPts > topPts);
 
         List<Piece> whiteCaptured = new ArrayList<>();
         List<Piece> blackCaptured = new ArrayList<>();
@@ -1492,6 +1600,19 @@ public final class MatchScreen extends BorderPane {
         int botAdv = -topAdv;
         topMaterialLbl.setText(topAdv > 0 ? "+" + topAdv : "");
         bottomMaterialLbl.setText(botAdv > 0 ? "+" + botAdv : "");
+    }
+
+    private String formatSideDisplayName(GameService.MatchSession session, Color side) {
+        if (session.devTwoPlayer()) {
+            boolean isPlayerOne = side == seriesTracker.getCurrentPlayerColor();
+            return (isPlayerOne ? "Người chơi 1" : "Người chơi 2") + " (" + side.getVietnameseName() + ")";
+        }
+        return side == Color.WHITE ? session.whiteDisplayName() : session.blackDisplayName();
+    }
+
+    private static void syncScoreBadgeStyle(Label lbl, boolean isLeading) {
+        lbl.getStyleClass().removeAll("strip-score-badge", "strip-score-badge-lead");
+        lbl.getStyleClass().add(isLeading ? "strip-score-badge-lead" : "strip-score-badge");
     }
 
     private void populateCapturedBox(HBox box, List<Piece> captured) {

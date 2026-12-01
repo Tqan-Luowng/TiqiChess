@@ -68,12 +68,14 @@ public final class ReviewScreen extends BorderPane {
     private final AppSettings settings;
     private final Runnable onBackHome;
     private final Runnable onOpenHistory;
+    private final Runnable onContinueSeriesRematch;
 
     private final BoardView boardView;
     private StackPane framedBoard;
 
     private final Label headerTitleLbl = new Label("Xem lại & Phân tích ván đấu");
     private final Label openingBadgeLbl = new Label();
+    private final Button continueRematchBtn = new Button("Đấu tiếp ván sau");
     private final Button analyzeGameBtn = new Button("Phân tích toàn ván");
 
     private final Label matchPlayersLbl = new Label("—");
@@ -142,11 +144,23 @@ public final class ReviewScreen extends BorderPane {
             Runnable onBackHome,
             Runnable onOpenHistory
     ) {
+        this(gameService, reviewService, settings, onBackHome, onOpenHistory, null);
+    }
+
+    public ReviewScreen(
+            GameService gameService,
+            ReviewService reviewService,
+            AppSettings settings,
+            Runnable onBackHome,
+            Runnable onOpenHistory,
+            Runnable onContinueSeriesRematch
+    ) {
         this.gameService = gameService;
         this.reviewService = reviewService;
         this.settings = settings;
         this.onBackHome = onBackHome;
         this.onOpenHistory = onOpenHistory;
+        this.onContinueSeriesRematch = onContinueSeriesRematch;
         this.boardView = new BoardView(settings);
         if (gameService != null) {
             this.boardView.setSoundEffects(gameService.getSoundEffects());
@@ -167,6 +181,18 @@ public final class ReviewScreen extends BorderPane {
         backBtn.setOnAction(e -> {
             cleanupActiveWork();
             if (onBackHome != null) onBackHome.run();
+        });
+
+        continueRematchBtn.getStyleClass().add("btn-primary");
+        continueRematchBtn.setGraphic(GameIcons.of(GameIcons.Name.SWORDS, 13, "#f3efe6"));
+        continueRematchBtn.setGraphicTextGap(5);
+        continueRematchBtn.setTooltip(new Tooltip("Đổi màu quân Trắng ↔ Đen và đấu tiếp ván kế tiếp trong loạt đấu hiện tại"));
+        TactileMotion.installButtonPhysics(continueRematchBtn, settings);
+        continueRematchBtn.setVisible(false);
+        continueRematchBtn.setManaged(false);
+        continueRematchBtn.setOnAction(e -> {
+            cleanupActiveWork();
+            if (onContinueSeriesRematch != null) onContinueSeriesRematch.run();
         });
 
         analyzeGameBtn.getStyleClass().add("btn-cta");
@@ -203,7 +229,7 @@ public final class ReviewScreen extends BorderPane {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         HBox topHud = new HBox(UiMetrics.GAP_SM,
-                backBtn, headerTitleLbl, openingBadgeLbl, spacer, analyzeGameBtn, copyPgnBtn, historyBtn);
+                backBtn, headerTitleLbl, openingBadgeLbl, spacer, continueRematchBtn, analyzeGameBtn, copyPgnBtn, historyBtn);
         topHud.setAlignment(Pos.CENTER_LEFT);
         topHud.getStyleClass().add("hud-bar");
         setTop(topHud);
@@ -362,7 +388,10 @@ public final class ReviewScreen extends BorderPane {
         setCenter(splitBody);
 
         setFocusTraversable(true);
-        setOnKeyPressed(ev -> {
+        addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, ev -> {
+            if (ev.isControlDown() || ev.isAltDown() || ev.isMetaDown()) {
+                return;
+            }
             if (ev.getCode() == KeyCode.LEFT) {
                 if (sandboxActive) {
                     handleSandboxStepBack();
@@ -545,6 +574,14 @@ public final class ReviewScreen extends BorderPane {
         }
     }
 
+    public void requestRedoStep() {
+        if (sandboxActive) {
+            handleSandboxStepForward();
+        } else {
+            navigateReplayPly(currentPlyIndex + 1);
+        }
+    }
+
     public boolean handleEscapeKey() {
         if (pvPlaybackRunning) {
             stopPvPlayback(true);
@@ -624,6 +661,14 @@ public final class ReviewScreen extends BorderPane {
 
         refreshAccuracySummary();
         syncAnalyzeButtonState();
+
+        boolean canRematchCurrentSeries = onContinueSeriesRematch != null
+                && gameService != null
+                && gameService.getCurrentSession() != null
+                && gameService.getCurrentSession().game().isOver()
+                && isShowingMatchSession(gameService.getCurrentSession());
+        continueRematchBtn.setVisible(canRematchCurrentSeries);
+        continueRematchBtn.setManaged(canRematchCurrentSeries);
 
         this.currentPlyIndex = 0;
         this.suppressStepAudio = true;

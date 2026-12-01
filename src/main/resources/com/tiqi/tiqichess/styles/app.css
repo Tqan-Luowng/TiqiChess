@@ -1101,3 +1101,45 @@
     -fx-background-color: #e6dfd3;
     -fx-background-radius: 4;
 }
+
+/* ---- Bảng tỉ số Loạt đấu nhiều ván (Match Series Scoreboard) ---- */
+.series-score-chip {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-background-color: #211b12;
+    -fx-text-fill: #f0d08a;
+    -fx-border-color: rgba(212, 155, 56, 0.48);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 3 10 3 10;
+}
+
+.strip-score-badge {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+    -fx-background-color: #201c17;
+    -fx-text-fill: #f3efe6;
+    -fx-border-color: rgba(243, 239, 230, 0.16);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 2 9 2 9;
+    -fx-alignment: center;
+}
+
+.strip-score-badge-lead {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+    -fx-background-color: #251d11;
+    -fx-text-fill: #f5ce78;
+    -fx-border-color: rgba(212, 155, 56, 0.55);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 2 9 2 9;
+    -fx-alignment: center;
+}

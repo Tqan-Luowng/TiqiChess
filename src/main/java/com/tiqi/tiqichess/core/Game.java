@@ -1,7 +1,9 @@
 package com.tiqi.tiqichess.core;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,7 @@ public final class Game {
     private final String startFen;
     private final Position position;
     private final List<PlayedMove> moves = new ArrayList<>();
+    private final Deque<List<PlayedMove>> redoTurnStack = new ArrayDeque<>();
     private final Map<Long, Integer> repetitionCounts = new HashMap<>();
 
     private GameResult result = GameResult.IN_PROGRESS;
@@ -85,12 +88,19 @@ public final class Game {
      * lặp 3 lần, luật 50 nước, không đủ lực lượng chiếu hết).
      */
     public PlayedMove playMove(Move move, int thinkTimeMs) {
+        return playMoveInternal(move, thinkTimeMs, true);
+    }
+
+    private PlayedMove playMoveInternal(Move move, int thinkTimeMs, boolean clearRedoHistory) {
         if (isOver()) {
             throw new IllegalStateException("Ván đấu đã kết thúc: " + result + " (" + termination + ")");
         }
         List<Move> legalMoves = MoveGenerator.generateLegalMoves(position);
         if (!legalMoves.contains(move)) {
             throw new IllegalArgumentException("Nước đi không hợp lệ: " + move);
+        }
+        if (clearRedoHistory) {
+            redoTurnStack.clear();
         }
 
         Color mover = position.getSideToMove();
@@ -214,6 +224,9 @@ public final class Game {
             if (pm != null) {
                 undone.add(pm);
             }
+            if (!undone.isEmpty()) {
+                redoTurnStack.push(List.copyOf(undone));
+            }
             return undone;
         }
         while (canUndoPly()) {
@@ -226,13 +239,45 @@ public final class Game {
                 break;
             }
         }
+        if (!undone.isEmpty()) {
+            List<PlayedMove> chronological = new ArrayList<>(undone);
+            Collections.reverse(chronological);
+            redoTurnStack.push(List.copyOf(chronological));
+        }
         return undone;
+    }
+
+    /**
+     * Kiểm tra có thể "Tiến lại" (Redo) bước vừa lùi nhầm hay không.
+     */
+    public boolean canRedoTurn() {
+        return !redoTurnStack.isEmpty() && !isOver();
+    }
+
+    /**
+     * Khôi phục lại lượt vừa lùi gần nhất (1 ply ở Dev 2P, hoặc 1–2 ply ở đấu với Bot).
+     * Trả về danh sách các nước vừa được đi lại theo đúng thứ tự thời gian.
+     */
+    public List<PlayedMove> redoLastTurn() {
+        if (!canRedoTurn()) {
+            return List.of();
+        }
+        List<PlayedMove> turnToReplay = redoTurnStack.pop();
+        List<PlayedMove> replayed = new ArrayList<>(turnToReplay.size());
+        for (PlayedMove pm : turnToReplay) {
+            if (isOver()) {
+                break;
+            }
+            replayed.add(playMoveInternal(pm.move(), pm.thinkTimeMs(), false));
+        }
+        return replayed;
     }
 
     public void resign(Color resigningSide) {
         if (isOver()) {
             return;
         }
+        redoTurnStack.clear();
         this.result = resigningSide == Color.WHITE ? GameResult.BLACK_WIN : GameResult.WHITE_WIN;
         this.termination = Termination.RESIGN;
     }
@@ -241,6 +286,7 @@ public final class Game {
         if (isOver()) {
             return;
         }
+        redoTurnStack.clear();
         this.result = GameResult.DRAW;
         this.termination = Termination.AGREED;
     }

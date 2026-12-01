@@ -208,4 +208,67 @@ class ChessRulesAndNotationTest {
         mateGame.resign(Color.WHITE);
         assertFalse(mateGame.canUndoForPlayer(Color.WHITE, false));
     }
+
+    @Test
+    void redoRestoresUndoneTurnsInOrderAndClearsOnNewMove() {
+        // 1. Đấu với Bot (cầm Trắng): lùi 2 lượt liên tiếp rồi tiến lại đủ 2 lượt
+        Game vsBot = new Game();
+        vsBot.playSan("e4", 10);
+        vsBot.playSan("e5", 10);
+        String fenAfterMove1 = vsBot.getPosition().toFen();
+        vsBot.playSan("Nf3", 10);
+        vsBot.playSan("Nc6", 10);
+        String fenAfterMove2 = vsBot.getPosition().toFen();
+
+        assertFalse(vsBot.canRedoTurn());
+
+        // Lùi lượt 2 (Nc6 + Nf3), rồi lùi tiếp lượt 1 (e5 + e4)
+        assertEquals(2, vsBot.undoTurnForPlayer(Color.WHITE, false).size());
+        assertEquals(fenAfterMove1, vsBot.getPosition().toFen());
+        assertTrue(vsBot.canRedoTurn());
+
+        assertEquals(2, vsBot.undoTurnForPlayer(Color.WHITE, false).size());
+        assertEquals(0, vsBot.getMoves().size());
+        assertTrue(vsBot.canRedoTurn());
+
+        // Tiến lại lượt 1 -> khôi phục đúng e4, e5
+        List<PlayedMove> redone1 = vsBot.redoLastTurn();
+        assertEquals(2, redone1.size());
+        assertEquals("e4", redone1.get(0).san());
+        assertEquals("e5", redone1.get(1).san());
+        assertEquals(fenAfterMove1, vsBot.getPosition().toFen());
+        assertTrue(vsBot.canRedoTurn());
+
+        // Tiến lại lượt 2 -> khôi phục đúng Nf3, Nc6
+        List<PlayedMove> redone2 = vsBot.redoLastTurn();
+        assertEquals(2, redone2.size());
+        assertEquals("Nf3", redone2.get(0).san());
+        assertEquals("Nc6", redone2.get(1).san());
+        assertEquals(fenAfterMove2, vsBot.getPosition().toFen());
+        assertFalse(vsBot.canRedoTurn(), "Hết ngăn xếp Redo sau khi khôi phục toàn bộ");
+
+        // 2. Nếu lùi bước rồi đi một nước khác -> phải xóa sạch lịch sử Redo cũ
+        vsBot.undoTurnForPlayer(Color.WHITE, false);
+        assertTrue(vsBot.canRedoTurn());
+        vsBot.playSan("Bc4", 10);
+        assertFalse(vsBot.canRedoTurn(), "Đi nhánh mới phải xóa lịch sử Redo cũ");
+
+        // 3. Lùi nước chiếu hết rồi tiến lại -> khôi phục nguyên trạng chiếu hết
+        Game mateGame = new Game();
+        mateGame.playSan("f3", 10);
+        mateGame.playSan("e5", 10);
+        mateGame.playSan("g4", 10);
+        mateGame.playSan("Qh4#", 10);
+        assertTrue(mateGame.isOver());
+
+        mateGame.undoTurnForPlayer(Color.WHITE, false);
+        assertFalse(mateGame.isOver());
+        assertTrue(mateGame.canRedoTurn());
+
+        List<PlayedMove> redoneMate = mateGame.redoLastTurn();
+        assertEquals(2, redoneMate.size());
+        assertTrue(mateGame.isOver());
+        assertEquals(Termination.CHECKMATE, mateGame.getTermination());
+        assertFalse(mateGame.canRedoTurn());
+    }
 }
