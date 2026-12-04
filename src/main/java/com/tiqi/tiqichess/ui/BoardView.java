@@ -401,7 +401,8 @@ public final class BoardView extends StackPane {
     }
 
     /**
-     * Hiển thị huy hiệu chấm nước đi trực tiếp kiểu Chess.com (Brilliant !!, Great !, Best ★, Blunder ??...)
+     * Hiển thị huy hiệu chấm nước đi trực tiếp chuẩn Chess.com (Brilliant !!, Great !, Best ★, Excellent 👍,
+     * Good ✓, Book 📖, Forced →, Inaccuracy ?!, Mistake ?, Miss ✕, Blunder ??)
      * nảy lên góc trên bên phải của ô đích vừa đi.
      */
     public void showMoveClassificationBadge(Square targetSquare, MoveClassification classification) {
@@ -412,15 +413,8 @@ public final class BoardView extends StackPane {
             return;
         }
 
-        Circle bg = new Circle(12.0, Color.web(classification.getBadgeColorHex()));
-        bg.setStroke(Color.web("#12110f"));
-        bg.setStrokeWidth(2.0);
-
-        Label sym = new Label(classification.getSymbol());
-        sym.setStyle("-fx-text-fill: #12110f; -fx-font-family: '" + AppTypography.BODY_FAMILY + "', sans-serif; "
-                + "-fx-font-weight: 900; -fx-font-size: " + (classification.getSymbol().length() > 1 ? "10.5px;" : "12px;"));
-
-        liveBadgeNode.getChildren().setAll(bg, sym);
+        StackPane chessComBadge = ChessComClassificationIcons.createBoardBadge(classification, 26.0);
+        liveBadgeNode.getChildren().setAll(chessComBadge);
         repositionLiveBadge(true);
     }
 
@@ -436,8 +430,8 @@ public final class BoardView extends StackPane {
             return;
         }
         Point2D center = centerOfSquare(liveBadgeSquare);
-        double bx = center.getX() + TILE_SIZE * 0.30 - 12.0;
-        double by = center.getY() - TILE_SIZE * 0.30 - 12.0;
+        double bx = center.getX() + TILE_SIZE * 0.30 - 13.0;
+        double by = center.getY() - TILE_SIZE * 0.30 - 13.0;
         liveBadgeNode.setTranslateX(bx);
         liveBadgeNode.setTranslateY(by);
         liveBadgeNode.setVisible(true);

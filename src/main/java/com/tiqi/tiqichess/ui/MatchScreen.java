@@ -750,12 +750,15 @@ public final class MatchScreen extends BorderPane {
     }
 
     private void showLiveVerdictStrip(MoveClassification cls, String message) {
-        liveVerdictBadgeLbl.setText(cls.getSymbol() + " " + cls.getVietnameseLabel());
-        liveVerdictBadgeLbl.setStyle("-fx-background-color: " + cls.getBadgeColorHex()
-                + "; -fx-text-fill: #12110f; -fx-font-weight: bold; -fx-font-size: 11.5px; "
-                + "-fx-padding: 2 8 2 8; -fx-background-radius: 4;");
+        String accent = ChessComClassificationIcons.badgeFillHex(cls);
+        liveVerdictBadgeLbl.setGraphic(ChessComClassificationIcons.createInlineBadge(cls, 18.0));
+        liveVerdictBadgeLbl.setGraphicTextGap(6);
+        liveVerdictBadgeLbl.setText(cls.getVietnameseLabel());
+        liveVerdictBadgeLbl.setStyle("-fx-background-color: #1c1915; -fx-text-fill: " + accent
+                + "; -fx-border-color: " + accent + "; -fx-border-width: 1; -fx-border-radius: 5;"
+                + " -fx-font-weight: bold; -fx-font-size: 11.5px; -fx-padding: 3 8 3 5; -fx-background-radius: 5;");
         liveVerdictTextLbl.setText(message);
-        liveVerdictStrip.setStyle("-fx-border-color: " + cls.getBadgeColorHex() + "; -fx-border-width: 1;");
+        liveVerdictStrip.setStyle("-fx-border-color: " + accent + "; -fx-border-width: 1;");
         liveVerdictStrip.setVisible(true);
         liveVerdictStrip.setManaged(true);
     }
@@ -2038,6 +2041,12 @@ public final class MatchScreen extends BorderPane {
         sandboxBalanceBar.setProgress(Math.clamp(analysis.whiteWinPct() / 100.0, 0.04, 0.96));
 
         sandboxVerdictTitleLbl.setText(analysis.verdictTitle());
+        if (analysis.testedMoveClass() != null) {
+            sandboxVerdictTitleLbl.setGraphic(ChessComClassificationIcons.createInlineBadge(analysis.testedMoveClass(), 18.0));
+            sandboxVerdictTitleLbl.setGraphicTextGap(6);
+        } else {
+            sandboxVerdictTitleLbl.setGraphic(null);
+        }
         sandboxSummaryLbl.setText(analysis.tacticalSummary());
         boolean hasDetail = analysis.detailNote() != null && !analysis.detailNote().isBlank();
         sandboxDetailLbl.setText(hasDetail ? analysis.detailNote() : "");

@@ -264,4 +264,27 @@ class CoachBoardOverlayTest {
         assertFalse(review.isSandboxActive());
         assertFalse(review.handleEscapeKey());
     }
+
+    @Test
+    void chessComClassificationIconsBuildAllElevenBadgesCleanlyAndMouseTransparent() {
+        try {
+            javafx.application.Platform.startup(() -> {
+            });
+        } catch (IllegalStateException ignored) {
+            // Toolkit already initialized
+        }
+
+        BoardView board = new BoardView(new com.tiqi.tiqichess.app.AppSettings());
+        for (com.tiqi.tiqichess.analysis.MoveClassification cls : com.tiqi.tiqichess.analysis.MoveClassification.values()) {
+            javafx.scene.layout.StackPane boardBadge = ChessComClassificationIcons.createBoardBadge(cls, 26.0);
+            javafx.scene.layout.StackPane inlineBadge = ChessComClassificationIcons.createInlineBadge(cls, 16.0);
+            assertNotNull(boardBadge);
+            assertNotNull(inlineBadge);
+            assertTrue(boardBadge.isMouseTransparent(), "Board badge must be mouseTransparent for " + cls);
+            assertTrue(inlineBadge.isMouseTransparent(), "Inline badge must be mouseTransparent for " + cls);
+            assertEquals(2, boardBadge.getChildren().size(), "Badge must contain disc + vector glyph for " + cls);
+            board.showMoveClassificationBadge(Square.fromAlgebraic("e4"), cls);
+        }
+        board.clearMoveClassificationBadge();
+    }
 }

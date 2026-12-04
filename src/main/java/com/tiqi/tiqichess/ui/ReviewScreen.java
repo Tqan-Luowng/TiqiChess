@@ -500,10 +500,13 @@ public final class ReviewScreen extends BorderPane {
 
                 if (am != null && am.classification() != null) {
                     MoveClassification cls = am.classification();
-                    Label clsBadge = new Label(cls.getSymbol() + " " + cls.getVietnameseLabel());
-                    clsBadge.setStyle("-fx-background-color: " + cls.getBadgeColorHex()
-                            + "; -fx-text-fill: #12110f; -fx-font-weight: bold; -fx-font-size: 10.5px; "
-                            + "-fx-padding: 1 6 1 6; -fx-background-radius: 4;");
+                    String accent = ChessComClassificationIcons.badgeFillHex(cls);
+                    Label clsBadge = new Label(cls.getVietnameseLabel());
+                    clsBadge.setGraphic(ChessComClassificationIcons.createInlineBadge(cls, 16.0));
+                    clsBadge.setGraphicTextGap(5);
+                    clsBadge.setStyle("-fx-background-color: #1c1915; -fx-text-fill: " + accent
+                            + "; -fx-border-color: " + accent + "; -fx-border-width: 1; -fx-border-radius: 5;"
+                            + " -fx-font-weight: bold; -fx-font-size: 10.5px; -fx-padding: 1 7 1 4; -fx-background-radius: 5;");
                     row.getChildren().add(clsBadge);
                 } else {
                     List<String> tags = new ArrayList<>(2);
@@ -781,6 +784,7 @@ public final class ReviewScreen extends BorderPane {
 
     private void updateHeadlineForReplayPly(int plyIdx) {
         if (plyIdx == 0) {
+            verdictTitleLbl.setGraphic(null);
             verdictTitleLbl.setText("Thế cờ khởi đầu — bấm mũi tên Phải hoặc chọn nước bên dưới");
             tacticalSummaryLbl.setText("Stockfish 19 sẽ tự động phân tích từng nước đi khi bạn duyệt.");
             detailNoteLbl.setText("");
@@ -794,7 +798,9 @@ public final class ReviewScreen extends BorderPane {
         AnalyzedMove am = getAnalyzedMoveAt(plyIdx);
         if (am != null && am.classification() != null) {
             MoveClassification cls = am.classification();
-            verdictTitleLbl.setText("Nước " + prefix + pm.san() + "  —  " + cls.getSymbol() + " " + cls.getVietnameseLabel());
+            verdictTitleLbl.setGraphic(ChessComClassificationIcons.createInlineBadge(cls, 18.0));
+            verdictTitleLbl.setGraphicTextGap(6);
+            verdictTitleLbl.setText("Nước " + prefix + pm.san() + "  —  " + cls.getVietnameseLabel());
             evalPillLbl.setText(SandboxAnalyzer.formatWhiteEvalBadge(am.evalAfterWhiteCp(), am.whiteMateInAfter()));
             double winPct = am.whiteMateInAfter() != null
                     ? (am.whiteMateInAfter() > 0 ? 100.0 : 0.0)
@@ -803,6 +809,7 @@ public final class ReviewScreen extends BorderPane {
             String bestHint = buildBestMoveComparisonText(pm, am);
             tacticalSummaryLbl.setText(bestHint);
         } else {
+            verdictTitleLbl.setGraphic(null);
             verdictTitleLbl.setText("Nước " + prefix + pm.san() + " (" + pm.side().getVietnameseName() + ")");
             tacticalSummaryLbl.setText("Đang phân tích thế cờ bằng Stockfish 19...");
         }
@@ -962,11 +969,14 @@ public final class ReviewScreen extends BorderPane {
         for (MoveClassification cls : highlights) {
             int count = playerCounts.getOrDefault(cls, 0);
             if (count > 0) {
-                Label chip = new Label(cls.getSymbol() + " " + cls.getVietnameseLabel() + ": " + count);
-                chip.setStyle("-fx-background-color: #1c1916; -fx-text-fill: " + cls.getBadgeColorHex()
-                        + "; -fx-border-color: " + cls.getBadgeColorHex()
-                        + "; -fx-border-width: 1; -fx-border-radius: 4; -fx-background-radius: 4;"
-                        + " -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-padding: 1 6 1 6;");
+                String accent = ChessComClassificationIcons.badgeFillHex(cls);
+                Label chip = new Label(cls.getVietnameseLabel() + ": " + count);
+                chip.setGraphic(ChessComClassificationIcons.createInlineBadge(cls, 16.0));
+                chip.setGraphicTextGap(5);
+                chip.setStyle("-fx-background-color: #1c1916; -fx-text-fill: " + accent
+                        + "; -fx-border-color: " + accent
+                        + "; -fx-border-width: 1; -fx-border-radius: 5; -fx-background-radius: 5;"
+                        + " -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-padding: 2 7 2 4;");
                 countsFlow.getChildren().add(chip);
             }
         }
@@ -1021,6 +1031,19 @@ public final class ReviewScreen extends BorderPane {
         evalPillLbl.setText(analysis.evalBadge());
         balanceBar.setProgress(Math.clamp(analysis.whiteWinPct() / 100.0, 0.04, 0.96));
         verdictTitleLbl.setText(analysis.verdictTitle());
+        MoveClassification headlineCls = analysis.testedMoveClass();
+        if (!sandboxActive && currentPlyIndex > 0) {
+            AnalyzedMove am = getAnalyzedMoveAt(currentPlyIndex);
+            if (am != null && am.classification() != null) {
+                headlineCls = am.classification();
+            }
+        }
+        if (headlineCls != null) {
+            verdictTitleLbl.setGraphic(ChessComClassificationIcons.createInlineBadge(headlineCls, 18.0));
+            verdictTitleLbl.setGraphicTextGap(6);
+        } else {
+            verdictTitleLbl.setGraphic(null);
+        }
         tacticalSummaryLbl.setText(analysis.tacticalSummary());
 
         boolean hasDetail = analysis.detailNote() != null && !analysis.detailNote().isBlank();
